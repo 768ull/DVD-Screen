@@ -77,8 +77,9 @@ public final class MainActivity extends Activity {
         }
 
         // Do not draw the logo or controls into a portrait/intermediate layout.
+        final int framesForNextCheck = nextStableFrames;
         launchRoot.postOnAnimation(
-                () -> waitForStableLandscape(launchRoot, width, height, nextStableFrames));
+                () -> waitForStableLandscape(launchRoot, width, height, framesForNextCheck));
     }
 
     private void showMainScreen(FrameLayout launchRoot) {
