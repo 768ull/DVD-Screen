@@ -41,6 +41,14 @@ public final class DvdBounceView extends View {
         void onInteractiveOptionChanged(int option, boolean enabled);
     }
 
+    public interface OnModuleSelectedListener {
+        void onModuleSelected(int moduleId);
+    }
+
+    public static final int MODULE_STANDARD = DvdModuleRegistry.STANDARD;
+    public static final int MODULE_MISTER_DVD = DvdModuleRegistry.MISTER_DVD;
+    public static final int MODULE_DVD_ENGINE = DvdModuleRegistry.DVD_ENGINE;
+
     public static final int INTERACTIVE_OPTION_MODE = 0;
     public static final int INTERACTIVE_OPTION_GRAVITY_THROW = 1;
     public static final int INTERACTIVE_OPTION_FLOATING = 2;
@@ -57,6 +65,7 @@ public final class DvdBounceView extends View {
     private static final float LOGO_ASPECT_RATIO = 263f / 117f;
     private static final float ALT_ASPECT_RATIO = 263f / 145f;
     private static final float DISC_ASPECT_RATIO = 1f;
+    private static final float MISTER_LOGO_ASPECT_RATIO = 201f / 58f;
     private static final float SPEED_DP_PER_SECOND = 125f;
     private static final float GRAVITY_DP_PER_SECOND_SQUARED = 2050f;
     private static final float WALL_RESTITUTION = 0.82f;
@@ -106,16 +115,21 @@ public final class DvdBounceView extends View {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
     private final RectF[] settingsOptionBounds = {
-            new RectF(), new RectF(), new RectF(), new RectF()
+            new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
     private final RectF[] interactiveOptionBounds = {
             new RectF(), new RectF(), new RectF(),
             new RectF(), new RectF(), new RectF()
     };
+    private final RectF[] moduleOptionBounds = {
+            new RectF(), new RectF(), new RectF()
+    };
 
     private Drawable logo;
     private int skin = SKIN_DVD_VIDEO;
+    private int selectedModule = MODULE_STANDARD;
     private int logoColor = Color.WHITE;
+    private final MisterDvdModule misterModule = new MisterDvdModule();
 
     private float x;
     private float y;
@@ -134,6 +148,7 @@ public final class DvdBounceView extends View {
     private boolean initialized;
     private boolean animationUnlocked;
     private boolean settingsPanelOpen;
+    private boolean modulesPanelOpen;
     private boolean interactivePanelOpen;
     private boolean variablesPanelOpen;
     private boolean scorePanelOpen;
@@ -175,6 +190,7 @@ public final class DvdBounceView extends View {
     private OnSoundEnabledChangedListener soundEnabledChangedListener;
     private OnInteractiveScoreChangedListener interactiveScoreChangedListener;
     private OnInteractiveOptionChangedListener interactiveOptionChangedListener;
+    private OnModuleSelectedListener moduleSelectedListener;
 
     private SoundPool bounceSoundPool;
     private int bounceSoundId;
@@ -251,6 +267,39 @@ public final class DvdBounceView extends View {
     public void setOnInteractiveOptionChangedListener(
             OnInteractiveOptionChangedListener listener) {
         interactiveOptionChangedListener = listener;
+    }
+
+    public void setOnModuleSelectedListener(OnModuleSelectedListener listener) {
+        moduleSelectedListener = listener;
+    }
+
+    public void setSelectedModule(int moduleId) {
+        int normalized = DvdModuleRegistry.normalize(moduleId);
+        if (selectedModule == normalized) {
+            return;
+        }
+        selectedModule = normalized;
+        misterModule.reset(getResources().getDisplayMetrics().density, velocityX, velocityY);
+        if (getWidth() > 0 && getHeight() > 0) {
+            updateControlGeometry();
+            updateLogoDimensions(getWidth(), (int) (animationAreaHeight - animationAreaTop));
+            x = clamp(x, 0f, Math.max(0f, getWidth() - logoWidth));
+            y = clamp(y, animationAreaTop,
+                    Math.max(animationAreaTop, animationAreaHeight - logoHeight));
+            previousX = renderX = x;
+            previousY = renderY = y;
+        }
+        previousFrameNanos = 0L;
+        frameAccumulator = 0.0;
+        interactivePhysicsActive = false;
+        if (moduleSelectedListener != null) {
+            moduleSelectedListener.onModuleSelected(selectedModule);
+        }
+        invalidate();
+    }
+
+    public int getSelectedModule() {
+        return selectedModule;
     }
 
     public void setInteractiveModeEnabled(boolean enabled) {
@@ -345,6 +394,9 @@ public final class DvdBounceView extends View {
     }
 
     private float aspectRatioForSkin() {
+        if (selectedModule == MODULE_MISTER_DVD) {
+            return MISTER_LOGO_ASPECT_RATIO;
+        }
         if (isDiscSkin(skin)) {
             return DISC_ASPECT_RATIO;
         }
@@ -449,6 +501,7 @@ public final class DvdBounceView extends View {
         }
         layoutSettingsRows(settingsOptionBounds, settingsRowTop, settingsGap, footerTop);
         layoutSettingsRows(interactiveOptionBounds, settingsRowTop, settingsGap, footerTop);
+        layoutSettingsRows(moduleOptionBounds, settingsRowTop, settingsGap, footerTop);
 
         float closeWidth = dp(100f);
         float closeHeight = dp(34f);
@@ -560,6 +613,8 @@ public final class DvdBounceView extends View {
         drawSettingsButton(canvas);
         if (settingsPanelOpen) {
             drawSettingsPanel(canvas);
+        } else if (modulesPanelOpen) {
+            drawModulesPanel(canvas);
         } else if (interactivePanelOpen) {
             drawInteractiveSettingsPanel(canvas);
         } else if (scorePanelOpen) {
@@ -576,6 +631,11 @@ public final class DvdBounceView extends View {
     }
 
     private void drawDvdLogo(Canvas canvas) {
+        if (selectedModule == MODULE_MISTER_DVD) {
+            misterModule.drawLogo(canvas, renderX, renderY, logoWidth, logoHeight,
+                    misterModule.currentColor(System.nanoTime() / 1_000_000L));
+            return;
+        }
         if (isDiscSkin(skin)) {
             drawOpticalDisc(canvas);
             return;
@@ -826,17 +886,43 @@ public final class DvdBounceView extends View {
         canvas.drawText("Recursos do DVD Screen",
                 panelBounds.left + dp(20f), panelBounds.top + dp(56f), uiPaint);
 
-        drawSettingsRow(canvas, 0, "Variáveis",
+        drawSettingsRow(canvas, 0, "Módulos",
+                "Escolher Padrão, MiSTer DVD ou DVD Engine", "›");
+        drawSettingsRow(canvas, 1, "Variáveis",
                 "Escolher a aparência da logo DVD", "›");
-        drawSettingsRow(canvas, 1, "Pontuação padrão",
+        drawSettingsRow(canvas, 2, "Pontuação padrão",
                 "Ver os pontos das colisões", String.valueOf(score));
-        drawSettingsRow(canvas, 2, "Efeito sonoro",
+        drawSettingsRow(canvas, 3, "Efeito sonoro",
                 soundEnabled ? "Som ativado nas colisões" : "Som desativado", "");
-        drawSettingsRow(canvas, 3, "Modo interativo",
+        drawSettingsRow(canvas, 4, "Modo interativo",
                 "Controles, física, cores e pontuação", "›");
 
-        drawSettingsToggle(canvas, 2, soundEnabled);
+        drawSettingsToggle(canvas, 3, soundEnabled);
         drawPanelClose(canvas);
+    }
+
+    private void drawModulesPanel(Canvas canvas) {
+        drawPanelBackground(canvas);
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(20f));
+        uiPaint.setColor(Color.WHITE);
+        canvas.drawText("Módulos do DVD Screen",
+                panelBounds.left + dp(20f), panelBounds.top + dp(34f), uiPaint);
+
+        uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(11f));
+        uiPaint.setColor(Color.rgb(166, 178, 194));
+        canvas.drawText("Selecione o motor de animação ativo",
+                panelBounds.left + dp(20f), panelBounds.top + dp(56f), uiPaint);
+
+        for (int i = 0; i < DvdModuleRegistry.COUNT; i++) {
+            String trailing = selectedModule == i ? "ATIVO" : "";
+            drawOptionRow(canvas, moduleOptionBounds[i],
+                    DvdModuleRegistry.name(i), DvdModuleRegistry.description(i), trailing);
+        }
+        drawPanelClose(canvas, "VOLTAR");
     }
 
     private void drawInteractiveSettingsPanel(Canvas canvas) {
@@ -883,7 +969,12 @@ public final class DvdBounceView extends View {
 
     private void drawInteractiveRow(Canvas canvas, int index, String title,
                                     String description, String trailingValue) {
-        RectF row = interactiveOptionBounds[index];
+        drawOptionRow(canvas, interactiveOptionBounds[index], title,
+                description, trailingValue);
+    }
+
+    private void drawOptionRow(Canvas canvas, RectF row, String title,
+                               String description, String trailingValue) {
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setColor(ROW_COLOR);
         canvas.drawRoundRect(row, dp(9f), dp(9f), uiPaint);
@@ -1136,8 +1227,8 @@ public final class DvdBounceView extends View {
             touchColorCandidate = false;
             pendingLogoPress = false;
 
-            if (settingsPanelOpen || interactivePanelOpen || scorePanelOpen
-                    || interactiveScorePanelOpen || variablesPanelOpen
+            if (settingsPanelOpen || modulesPanelOpen || interactivePanelOpen
+                    || scorePanelOpen || interactiveScorePanelOpen || variablesPanelOpen
                     || settingsButtonBounds.contains(touchX, touchY)) {
                 return true;
             }
@@ -1228,18 +1319,41 @@ public final class DvdBounceView extends View {
                 settingsPanelOpen = false;
             } else if (settingsOptionBounds[0].contains(touchX, touchY)) {
                 settingsPanelOpen = false;
-                variablesPanelOpen = true;
+                modulesPanelOpen = true;
             } else if (settingsOptionBounds[1].contains(touchX, touchY)) {
                 settingsPanelOpen = false;
-                scorePanelOpen = true;
+                variablesPanelOpen = true;
             } else if (settingsOptionBounds[2].contains(touchX, touchY)) {
+                settingsPanelOpen = false;
+                scorePanelOpen = true;
+            } else if (settingsOptionBounds[3].contains(touchX, touchY)) {
                 soundEnabled = !soundEnabled;
                 if (soundEnabledChangedListener != null) {
                     soundEnabledChangedListener.onSoundEnabledChanged(soundEnabled);
                 }
-            } else if (settingsOptionBounds[3].contains(touchX, touchY)) {
+            } else if (settingsOptionBounds[4].contains(touchX, touchY)) {
                 settingsPanelOpen = false;
                 interactivePanelOpen = true;
+            }
+            invalidate();
+            performClick();
+            return true;
+        }
+
+        if (modulesPanelOpen) {
+            if (closeBounds.contains(touchX, touchY)
+                    || !panelBounds.contains(touchX, touchY)) {
+                modulesPanelOpen = false;
+                settingsPanelOpen = true;
+            } else {
+                for (int i = 0; i < DvdModuleRegistry.COUNT; i++) {
+                    if (moduleOptionBounds[i].contains(touchX, touchY)) {
+                        setSelectedModule(i);
+                        modulesPanelOpen = false;
+                        settingsPanelOpen = true;
+                        break;
+                    }
+                }
             }
             invalidate();
             performClick();
@@ -1523,65 +1637,89 @@ public final class DvdBounceView extends View {
     }
 
     private void updatePosition(float deltaSeconds) {
+        float maxX = Math.max(0f, getWidth() - logoWidth);
+        float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
+        long nowMs = System.nanoTime() / 1_000_000L;
+
         if (interactiveModeEnabled && interactivePhysicsActive && !draggingLogo) {
             if (floatingModeEnabled) {
-                updateFloatingPosition(deltaSeconds);
+                applyEngineStep(DvdEngineModule.stepFloating(
+                        x, y, velocityX, velocityY, maxX, maxY, animationAreaTop,
+                        deltaSeconds, 0.985f, 0.94f), true);
                 return;
             }
             if (gravityThrowEnabled) {
-                updateInteractivePosition(deltaSeconds);
+                applyEngineStep(DvdEngineModule.stepGravity(
+                        x, y, velocityX, velocityY, maxX, maxY, animationAreaTop,
+                        deltaSeconds, getResources().getDisplayMetrics().density,
+                        GRAVITY_DP_PER_SECOND_SQUARED, WALL_RESTITUTION, FLOOR_RESTITUTION), true);
                 return;
             }
-            // Turning both throw modes off returns the logo to the normal
-            // DVD wall-bounce loop instead of leaving it in a falling state.
             resumeStandardBounce();
         }
-        float maxX = Math.max(0f, getWidth() - logoWidth);
-        float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
-        float nextX = x + velocityX * deltaSeconds;
-        float nextY = y + velocityY * deltaSeconds;
-        boolean hitHorizontalWall = false;
-        boolean hitVerticalWall = false;
 
-        // Detect travel direction as well as edge crossing. This also catches
-        // the frame that lands exactly on the wall.
-        if (maxX > 0f) {
-            if (nextX <= 0f && velocityX < 0f) {
-                x = 0f;
-                velocityX = Math.abs(velocityX);
-                hitHorizontalWall = true;
-            } else if (nextX >= maxX && velocityX > 0f) {
-                x = maxX;
-                velocityX = -Math.abs(velocityX);
-                hitHorizontalWall = true;
-            } else {
-                x = clamp(nextX, 0f, maxX);
+        if (selectedModule == MODULE_MISTER_DVD) {
+            DvdMotionState step = misterModule.step(
+                    x, y, maxX, maxY, animationAreaTop, deltaSeconds, nowMs);
+            applyMotionState(step);
+            updateLogoTint(misterModule.currentColor(nowMs));
+            if (step.collided()) {
+                increaseScore();
+                playBounceSound();
             }
-        } else {
-            x = 0f;
+            return;
         }
 
-        if (maxY > animationAreaTop) {
-            if (nextY <= animationAreaTop && velocityY < 0f) {
-                y = animationAreaTop;
-                velocityY = Math.abs(velocityY);
-                hitVerticalWall = true;
-            } else if (nextY >= maxY && velocityY > 0f) {
-                y = maxY;
-                velocityY = -Math.abs(velocityY);
-                hitVerticalWall = true;
-            } else {
-                y = clamp(nextY, animationAreaTop, maxY);
-            }
-        } else {
-            y = animationAreaTop;
+        if (selectedModule == MODULE_DVD_ENGINE) {
+            DvdMotionState step = DvdEngineModule.stepBounce(
+                    x, y, velocityX, velocityY, maxX, maxY, animationAreaTop,
+                    deltaSeconds, 0.97f);
+            applyEngineStep(step, false);
+            return;
         }
 
-        if (hitHorizontalWall || hitVerticalWall) {
+        DvdMotionState step = StandardDvdModule.step(
+                x, y, velocityX, velocityY, maxX, maxY, animationAreaTop, deltaSeconds);
+        applyMotionState(step);
+        if (step.collided()) {
             changeLogoColor();
             increaseScore();
             playBounceSound();
         }
+    }
+
+    private void applyEngineStep(DvdMotionState step, boolean interactive) {
+        applyMotionState(step);
+        if (step.collided()) {
+            changeLogoColor();
+            if (interactive) {
+                increaseInteractiveScore();
+            } else {
+                increaseScore();
+            }
+            playBounceSound();
+        }
+    }
+
+    private void applyMotionState(DvdMotionState step) {
+        x = step.x;
+        y = step.y;
+        velocityX = step.velocityX;
+        velocityY = step.velocityY;
+        previousX = x;
+        previousY = y;
+    }
+
+    private void updateLogoTint(int color) {
+        if (logoColor == color) {
+            return;
+        }
+        logoColor = color;
+        if (logo != null) {
+            logo.setTint(logoColor);
+        }
+        logoTextPaint.setColor(logoColor);
+        invalidate();
     }
 
     private void resumeStandardBounce() {
@@ -1601,118 +1739,18 @@ public final class DvdBounceView extends View {
     private void updateFloatingPosition(float deltaSeconds) {
         float maxX = Math.max(0f, getWidth() - logoWidth);
         float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
-
-        float airDrag = (float) Math.pow(0.985f, deltaSeconds);
-        velocityX *= airDrag;
-        velocityY *= airDrag;
-
-        x += velocityX * deltaSeconds;
-        y += velocityY * deltaSeconds;
-
-        boolean collided = false;
-        final float floatingRestitution = 0.94f;
-        if (maxX > 0f && x <= 0f && velocityX < 0f) {
-            x = 0f;
-            velocityX = Math.abs(velocityX) * floatingRestitution;
-            collided = true;
-        } else if (maxX > 0f && x >= maxX && velocityX > 0f) {
-            x = maxX;
-            velocityX = -Math.abs(velocityX) * floatingRestitution;
-            collided = true;
-        }
-
-        if (y <= animationAreaTop && velocityY < 0f) {
-            y = animationAreaTop;
-            velocityY = Math.abs(velocityY) * floatingRestitution;
-            collided = true;
-        } else if (y >= maxY && velocityY > 0f) {
-            // The bottom edge is a floating boundary, not a floor:
-            // reflect upward instead of applying gravity or settling.
-            y = maxY;
-            velocityY = -Math.abs(velocityY) * floatingRestitution;
-            collided = true;
-        }
-
-        x = clamp(x, 0f, maxX);
-        y = clamp(y, animationAreaTop, maxY);
-        if (collided) {
-            changeLogoColor();
-            increaseInteractiveScore();
-            playBounceSound();
-        }
-        previousX = x;
-        previousY = y;
+        applyEngineStep(DvdEngineModule.stepFloating(
+                x, y, velocityX, velocityY, maxX, maxY, animationAreaTop,
+                deltaSeconds, 0.985f, 0.94f), true);
     }
 
     private void updateInteractivePosition(float deltaSeconds) {
         float maxX = Math.max(0f, getWidth() - logoWidth);
         float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
-        float floorSpeedThreshold = dp(72f);
-        boolean grounded = y >= maxY - dp(0.5f)
-                && Math.abs(velocityY) < floorSpeedThreshold;
-
-        if (grounded) {
-            y = maxY;
-            velocityY = 0f;
-            velocityX *= (float) Math.pow(0.12, deltaSeconds);
-            if (Math.abs(velocityX) < dp(9f)) {
-                velocityX = 0f;
-            }
-            if (velocityX == 0f) {
-                previousX = x;
-                previousY = y;
-                renderX = x;
-                renderY = y;
-                return;
-            }
-        } else {
-            // This method is exclusively the "Quicar e cair no chão" physics.
-            velocityY += dp(GRAVITY_DP_PER_SECOND_SQUARED) * deltaSeconds;
-        }
-
-        x += velocityX * deltaSeconds;
-        y += velocityY * deltaSeconds;
-        boolean collided = false;
-
-        if (maxX > 0f && x <= 0f && velocityX < 0f) {
-            x = 0f;
-            velocityX = Math.abs(velocityX) * WALL_RESTITUTION;
-            collided = true;
-        } else if (maxX > 0f && x >= maxX && velocityX > 0f) {
-            x = maxX;
-            velocityX = -Math.abs(velocityX) * WALL_RESTITUTION;
-            collided = true;
-        }
-        x = clamp(x, 0f, maxX);
-
-        if (y <= animationAreaTop && velocityY < 0f) {
-            y = animationAreaTop;
-            velocityY = Math.abs(velocityY) * WALL_RESTITUTION;
-            collided = true;
-        } else if (y >= maxY && velocityY > 0f) {
-            y = maxY;
-            if (Math.abs(velocityY) >= floorSpeedThreshold) {
-                velocityY = -Math.abs(velocityY) * FLOOR_RESTITUTION;
-            } else {
-                velocityY = 0f;
-            }
-            velocityX *= 0.94f;
-            if (Math.abs(velocityX) < dp(9f)) {
-                velocityX = 0f;
-            }
-            collided = true;
-        }
-        y = clamp(y, animationAreaTop, maxY);
-
-        if (collided) {
-            changeLogoColor();
-            // Interactive collisions belong only to the interactive counter.
-            increaseInteractiveScore();
-            playBounceSound();
-        }
-
-        previousX = x;
-        previousY = y;
+        applyEngineStep(DvdEngineModule.stepGravity(
+                x, y, velocityX, velocityY, maxX, maxY, animationAreaTop,
+                deltaSeconds, getResources().getDisplayMetrics().density,
+                GRAVITY_DP_PER_SECOND_SQUARED, WALL_RESTITUTION, FLOOR_RESTITUTION), true);
     }
 
     private void increaseScore() {

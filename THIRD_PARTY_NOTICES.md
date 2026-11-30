@@ -35,3 +35,10 @@ The repository https://github.com/768ull/DVD-Screensaver-Simulator contains the 
 ## Additional native DVD logo variants
 
 The native Android app includes three local logo presentations: "DVD Video" (the existing DVD Video vector), "DVD Classic" (DVD lettering with a disc and center hub, without the VIDEO label), and "DVD Video Alt" (DVD lettering with a separate VIDEO label below the disc). The classic and alternate arrangements are derived from the repository's already-attributed DVD vector artwork; no remote images or runtime web assets are used.
+
+
+## MiSTer DVD — referência de comportamento da tela de descanso
+
+Projeto de referência: https://github.com/owenb321/MiSTer_DVD (GPL-3.0).
+
+A implementação Android de MisterDvdModule.java reproduz o comportamento descrito publicamente em dvd/idle_logo.sv e docs/idle_screen.md: máscara monocromática, paleta de oito cores, avanço de paleta nas colisões, velocidades re sorteadas e clarão branco de canto. O código RTL Verilog, a ROM idle_logo.mem, a arte binária, o core FPGA e o player DVD não são distribuídos nem executados no APK. Referência consultada em 30 de novembro de 2026.

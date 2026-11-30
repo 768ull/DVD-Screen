@@ -55,3 +55,14 @@ O arquivo anexado foi identificado como um executável PE32+ x86-64 do Windows, 
 ## Ícone do aplicativo
 
 O ícone foi ajustado para usar um desenho vetorial azul (#168BFF) sobre fundo preto, com margens de segurança para evitar cortes nos formatos quadrado, circular e adaptativo do Android. O texto DVD VIDEO também usa o azul. O nome “DVD Screen” exibido pelo launcher ao lado/abaixo do ícone continua sendo renderizado pelo próprio Android e segue a cor do tema do sistema.
+
+
+## Módulos de animação
+
+O aplicativo possui três módulos nativos selecionáveis em Configurações → Módulos:
+
+- **Padrão:** mantém a animação original do DVD Screen.
+- **MiSTer DVD:** reimplementa para Android o comportamento documentado da tela de descanso do MiSTer DVD: logo monocromática de um bit, paleta de oito cores por colisão, pequenas variações de velocidade e clarão branco quando os dois eixos atingem uma quina no mesmo passo.
+- **DVD Engine:** motor nativo Java/Android com passos fixos, colisões, restituição, gravidade, flutuação e interação por toque.
+
+A escolha do módulo é salva no aparelho. O APK não inclui FPGA, Quartus, player MPEG-2, decodificadores ou bibliotecas de reprodução do MiSTer; somente a lógica visual de idle logo foi reimplementada para Android.

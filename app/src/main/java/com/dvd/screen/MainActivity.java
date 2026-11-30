@@ -26,6 +26,7 @@ public final class MainActivity extends Activity {
     private static final String PREF_AUTO_COLORS_ENABLED = "auto_colors_enabled";
     private static final String PREF_FLOATING_MODE_ENABLED = "floating_mode_enabled";
     private static final String PREF_GRAVITY_THROW_ENABLED = "gravity_throw_enabled";
+    private static final String PREF_ACTIVE_MODULE = "active_dvd_module";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -60,6 +61,10 @@ public final class MainActivity extends Activity {
         dvdView = new DvdBounceView(this);
         dvdView.setSkin(preferences.getInt(
                 PREF_LOGO_SKIN, DvdBounceView.SKIN_DVD_VIDEO));
+        dvdView.setSelectedModule(
+                preferences.getInt(PREF_ACTIVE_MODULE, DvdBounceView.MODULE_STANDARD));
+        dvdView.setOnModuleSelectedListener(moduleId ->
+                preferences.edit().putInt(PREF_ACTIVE_MODULE, moduleId).apply());
         dvdView.setOnSkinSelectedListener(skin ->
                 preferences.edit().putInt(PREF_LOGO_SKIN, skin).apply());
         dvdView.setScore(preferences.getInt(PREF_BOUNCE_SCORE, 0));
