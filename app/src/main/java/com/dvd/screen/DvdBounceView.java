@@ -612,8 +612,8 @@ public final class DvdBounceView extends View {
 
     private void updateMiniGameGeometry(float width, float height) {
         // Mini games use a floating card instead of occupying almost the whole screen.
-        float panelWidth = Math.min(dp(640f), Math.max(dp(180f), width * 0.82f));
-        float panelHeight = Math.min(dp(420f), Math.max(dp(84f), height * 0.82f));
+        float panelWidth = Math.min(dp(640f), Math.max(dp(180f), width * 0.80f));
+        float panelHeight = Math.min(dp(420f), Math.max(dp(80f), height * 0.80f));
         panelWidth = Math.min(panelWidth, Math.max(dp(1f), width - dp(20f)));
         panelHeight = Math.min(panelHeight, Math.max(dp(1f), height - dp(16f)));
         float panelLeft = (width - panelWidth) * 0.5f;
@@ -670,9 +670,9 @@ public final class DvdBounceView extends View {
         float controlsLeft = miniGameGridBounds.right + dp(10f);
         float controlsRight = right;
         float controlsWidth = Math.max(dp(44f), controlsRight - controlsLeft);
-        float modeTop = miniGamePanelBounds.top + dp(42f);
+        float modeTop = miniGamePanelBounds.top + dp(39f);
         float modeHeight = Math.min(dp(22f), Math.max(dp(15f),
-                miniGamePanelBounds.height() * 0.22f));
+                miniGamePanelBounds.height() * 0.18f));
         float modeGap = dp(5f);
         float modeWidth = (controlsWidth - modeGap) * 0.5f;
         miniGameTwoPlayerBounds.set(controlsLeft, modeTop,
