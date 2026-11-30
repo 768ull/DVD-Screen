@@ -53,6 +53,25 @@ jobs:
             -PVERSION_NAME="1.$GITHUB_RUN_NUMBER.0" \
             assembleDebug assembleRelease
 
+      - name: Validate release keystore and credentials
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/dvd-screen-release.jks"
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 nao contem um keystore Base64 valido."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::ANDROID_KEYSTORE_PASSWORD nao corresponde ao keystore de ANDROID_KEYSTORE_BASE64. Atualize a senha usando a mesma chave/pacote."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::ANDROID_KEY_ALIAS nao existe dentro do keystore informado."
+            exit 1
+          fi
+          echo "Keystore, senha e alias validados."
+
       - name: Sign release APK with V1, V2, V3 and V4
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         run: |
@@ -60,7 +79,6 @@ jobs:
           KEYSTORE="$RUNNER_TEMP/dvd-screen-release.jks"
           INPUT="app/build/outputs/apk/release/app-release-unsigned.apk"
           OUTPUT="app/build/outputs/apk/release/DVD-Screen-release.apk"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" sign \
             --ks "$KEYSTORE" \
