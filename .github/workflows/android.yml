@@ -85,6 +85,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Package official apksigner for offline release signing
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/apksigner"
+          cp "$ANDROID_HOME/build-tools/35.0.0/apksigner" "$RUNNER_TEMP/apksigner/"
+          cp -R "$ANDROID_HOME/build-tools/35.0.0/lib" "$RUNNER_TEMP/apksigner/"
+          chmod +x "$RUNNER_TEMP/apksigner/apksigner"
+
+      - name: Upload official apksigner tools
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-apksigner-tools-${{ github.run_number }}
+          path: ${{ runner.temp }}/apksigner/
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload debug APK (test build; not for update installs)
         uses: actions/upload-artifact@v4
         with:
