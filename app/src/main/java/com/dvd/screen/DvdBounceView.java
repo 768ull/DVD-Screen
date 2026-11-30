@@ -138,6 +138,8 @@ public final class DvdBounceView extends View {
     private final RectF miniGamePanelBounds = new RectF();
     private final RectF miniGameGridBounds = new RectF();
     private final RectF miniGameMenuCloseBounds = new RectF();
+    private final RectF miniGameMemoryNewRoundBounds = new RectF();
+    private final RectF miniGameMemoryBackBounds = new RectF();
     private final RectF[] miniGameMenuCards = {new RectF(), new RectF()};
     private final RectF[] miniGameMemoryCells = {
             new RectF(), new RectF(), new RectF(),
@@ -629,9 +631,9 @@ public final class DvdBounceView extends View {
                 right, cardTop + cardHeight);
         miniGameMenuCloseBounds.set(
                 miniGamePanelBounds.centerX() - dp(42f),
-                miniGamePanelBounds.bottom - dp(27f),
+                miniGamePanelBounds.bottom - dp(20f),
                 miniGamePanelBounds.centerX() + dp(42f),
-                miniGamePanelBounds.bottom - dp(6f)
+                miniGamePanelBounds.bottom - dp(4f)
         );
 
         // Tic-tac-toe: square board at left, separate controls at right.
@@ -709,9 +711,10 @@ public final class DvdBounceView extends View {
         float memoryControlsWidth = Math.max(dp(50f),
                 memoryControlsRight - memoryControlsLeft);
         float memoryNewWidth = (memoryControlsWidth - memoryActionGap) * 0.58f;
-        miniGameNewRoundBounds.set(memoryControlsLeft, memoryActionTop,
+        miniGameMemoryNewRoundBounds.set(memoryControlsLeft, memoryActionTop,
                 memoryControlsLeft + memoryNewWidth, memoryActionBottom);
-        miniGameBackBounds.set(memoryControlsLeft + memoryNewWidth + memoryActionGap,
+        miniGameMemoryBackBounds.set(
+                memoryControlsLeft + memoryNewWidth + memoryActionGap,
                 memoryActionTop, memoryControlsRight, memoryActionBottom);
     }
 
@@ -1401,9 +1404,9 @@ public final class DvdBounceView extends View {
                 miniGamePanelBounds.top + dp(40f), uiPaint);
 
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[0],
-                "💿 📀", "Jogo da Velha", "2 jogadores ou CPU");
+                "💿", "Jogo da Velha", "2 pessoas ou CPU");
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[1],
-                "💾", "Jogo da Memória", "Combine os pares");
+                "💾", "Memória", "Combine os pares");
         drawMiniGameActionButton(canvas, miniGameMenuCloseBounds, "FECHAR", false);
     }
 
@@ -1417,7 +1420,7 @@ public final class DvdBounceView extends View {
         uiPaint.setColor(Color.rgb(53, 91, 127));
         canvas.drawRoundRect(bounds, dp(9f), dp(9f), uiPaint);
 
-        float iconCenterX = bounds.left + dp(20f);
+        float iconCenterX = bounds.left + dp(17f);
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.CENTER);
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
@@ -1428,17 +1431,17 @@ public final class DvdBounceView extends View {
                 - (iconMetrics.ascent + iconMetrics.descent) * 0.5f;
         canvas.drawText(icon, iconCenterX, iconBaseline, uiPaint);
 
-        float textLeft = bounds.left + dp(38f);
+        float textLeft = bounds.left + dp(32f);
         float textWidth = Math.max(dp(30f), bounds.right - textLeft - dp(6f));
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(Math.min(dp(11f), bounds.height() * 0.23f));
+        uiPaint.setTextSize(Math.min(dp(10f), bounds.height() * 0.23f));
         uiPaint.setColor(Color.WHITE);
         canvas.drawText(fitMiniGameText(title, textWidth),
                 textLeft, bounds.centerY() - dp(1f), uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(Math.min(dp(8.5f), bounds.height() * 0.18f));
+        uiPaint.setTextSize(Math.min(dp(8f), bounds.height() * 0.18f));
         uiPaint.setColor(Color.rgb(166, 178, 194));
         canvas.drawText(fitMiniGameText(description, textWidth),
                 textLeft, bounds.centerY() + dp(11f), uiPaint);
@@ -1461,14 +1464,14 @@ public final class DvdBounceView extends View {
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         uiPaint.setTextSize(Math.min(dp(10f), Math.max(dp(8f), controlsWidth * 0.075f)));
         uiPaint.setColor(Color.rgb(220, 228, 239));
-        String scoreLine = "💿 " + miniGameCdWins + "     📀 " + miniGameDvdWins;
+        String scoreLine = "💿 " + miniGameCdWins + "  |  📀 " + miniGameDvdWins;
         canvas.drawText(fitMiniGameText(scoreLine, controlsWidth),
                 controlsLeft, miniGamePanelBounds.top + dp(35f), uiPaint);
 
         drawMiniGameModeButton(canvas, miniGameTwoPlayerBounds,
-                "2 JOGADORES", !miniGameCpuMode);
+                "2P", !miniGameCpuMode);
         drawMiniGameModeButton(canvas, miniGameCpuBounds,
-                "VS CPU", miniGameCpuMode);
+                "CPU", miniGameCpuMode);
 
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.LEFT);
@@ -1544,7 +1547,7 @@ public final class DvdBounceView extends View {
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         uiPaint.setTextSize(Math.min(dp(16f), Math.max(dp(11f), controlsWidth * 0.14f)));
         uiPaint.setColor(Color.WHITE);
-        canvas.drawText(fitMiniGameText("JOGO DA MEMÓRIA", controlsWidth),
+        canvas.drawText(fitMiniGameText("MEMÓRIA", controlsWidth),
                 controlsLeft, miniGamePanelBounds.top + dp(20f), uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -1562,7 +1565,7 @@ public final class DvdBounceView extends View {
                 ? "Todos os pares encontrados!"
                 : "Encontre os discos iguais";
         canvas.drawText(fitMiniGameText(memoryStatus, controlsWidth),
-                controlsLeft, miniGameNewRoundBounds.top - dp(5f), uiPaint);
+                controlsLeft, miniGameMemoryNewRoundBounds.top - dp(5f), uiPaint);
 
         for (int i = 0; i < miniGameMemoryCells.length; i++) {
             RectF cell = miniGameMemoryCells[i];
@@ -1596,8 +1599,8 @@ public final class DvdBounceView extends View {
             canvas.drawText(symbol, cell.centerX(), baseline, uiPaint);
         }
 
-        drawMiniGameActionButton(canvas, miniGameNewRoundBounds, "EMBARALHAR", true);
-        drawMiniGameActionButton(canvas, miniGameBackBounds, "MENU", false);
+        drawMiniGameActionButton(canvas, miniGameMemoryNewRoundBounds, "NOVO", true);
+        drawMiniGameActionButton(canvas, miniGameMemoryBackBounds, "MENU", false);
     }
 
     private String fitMiniGameText(String value, float maxWidth) {
@@ -2335,7 +2338,8 @@ public final class DvdBounceView extends View {
                     miniGameScreen = MINI_GAME_SCREEN_MEMORY;
                     startNewMemoryGameRound();
                 }
-            } else if (miniGameBackBounds.contains(touchX, touchY)
+            } else if ((miniGameScreen == MINI_GAME_SCREEN_MEMORY
+                    ? miniGameMemoryBackBounds : miniGameBackBounds).contains(touchX, touchY)
                     || !miniGamePanelBounds.contains(touchX, touchY)) {
                 returnToMiniGameMenu();
             } else if (miniGameScreen == MINI_GAME_SCREEN_TIC_TAC_TOE) {
@@ -2354,7 +2358,7 @@ public final class DvdBounceView extends View {
                     }
                 }
             } else if (miniGameScreen == MINI_GAME_SCREEN_MEMORY) {
-                if (miniGameNewRoundBounds.contains(touchX, touchY)) {
+                if (miniGameMemoryNewRoundBounds.contains(touchX, touchY)) {
                     startNewMemoryGameRound();
                 } else {
                     for (int i = 0; i < miniGameMemoryCells.length; i++) {
