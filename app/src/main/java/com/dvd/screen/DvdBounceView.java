@@ -27,6 +27,10 @@ public final class DvdBounceView extends View {
         void onScoreChanged(int score);
     }
 
+    public interface OnSoundEnabledChangedListener {
+        void onSoundEnabledChanged(boolean enabled);
+    }
+
     public static final int SKIN_DVD_VIDEO = 0;
     public static final int SKIN_CLASSIC = 1;
     public static final int SKIN_DVD_VIDEO_ALT = 2;
@@ -57,11 +61,13 @@ public final class DvdBounceView extends View {
     private final Random random = new Random();
     private final Paint logoTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint uiPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF variablesButtonBounds = new RectF();
-    private final RectF scoreButtonBounds = new RectF();
+    private final RectF settingsButtonBounds = new RectF();
     private final RectF panelBounds = new RectF();
     private final RectF closeBounds = new RectF();
     private final RectF[] optionBounds = {
+            new RectF(), new RectF(), new RectF()
+    };
+    private final RectF[] settingsOptionBounds = {
             new RectF(), new RectF(), new RectF()
     };
 
@@ -81,12 +87,15 @@ public final class DvdBounceView extends View {
     private double frameAccumulator;
     private boolean initialized;
     private boolean animationUnlocked;
+    private boolean settingsPanelOpen;
     private boolean variablesPanelOpen;
     private boolean scorePanelOpen;
+    private boolean soundEnabled = true;
 
     private int score;
     private OnSkinSelectedListener skinSelectedListener;
     private OnScoreChangedListener scoreChangedListener;
+    private OnSoundEnabledChangedListener soundEnabledChangedListener;
 
     private AudioTrack bounceAudioTrack;
     private ToneGenerator fallbackToneGenerator;
@@ -125,6 +134,19 @@ public final class DvdBounceView extends View {
 
     public int getScore() {
         return score;
+    }
+
+    public void setOnSoundEnabledChangedListener(OnSoundEnabledChangedListener listener) {
+        soundEnabledChangedListener = listener;
+    }
+
+    public void setSoundEnabled(boolean enabled) {
+        soundEnabled = enabled;
+        invalidate();
+    }
+
+    public boolean isSoundEnabled() {
+        return soundEnabled;
     }
 
     private int drawableForSkin(int requestedSkin) {
@@ -191,26 +213,19 @@ public final class DvdBounceView extends View {
     private void updateControlGeometry() {
         float width = getWidth();
         float height = getHeight();
-        // Reserve a small header band for the V control. The DVD logo is kept
-        // below this strip, so it can never pass behind or be covered by the button.
+        // The logo uses the entire screen as its animation area. The settings
+        // control is only a visual overlay and is never treated as a wall.
         animationAreaHeight = Math.max(1f, height);
-        animationAreaTop = Math.min(dp(68f), Math.max(dp(52f), height * 0.22f));
+        animationAreaTop = 0f;
 
-        float buttonDiameter = dp(38f);
+        float buttonDiameter = dp(42f);
         float buttonMargin = dp(12f);
         float buttonLeft = width - buttonMargin - buttonDiameter;
         float buttonTop = buttonMargin;
-        variablesButtonBounds.set(
+        settingsButtonBounds.set(
                 buttonLeft,
                 buttonTop,
                 buttonLeft + buttonDiameter,
-                buttonTop + buttonDiameter
-        );
-        float scoreButtonRight = buttonLeft - dp(9f);
-        scoreButtonBounds.set(
-                scoreButtonRight - buttonDiameter,
-                buttonTop,
-                scoreButtonRight,
                 buttonTop + buttonDiameter
         );
 
@@ -228,12 +243,10 @@ public final class DvdBounceView extends View {
 
         for (int i = 0; i < SKIN_COUNT; i++) {
             float top = rowTop + i * (rowHeight + gap);
-            optionBounds[i].set(
-                    panelLeft + dp(16f),
-                    top,
-                    panelBounds.right - dp(16f),
-                    top + rowHeight
-            );
+            float left = panelLeft + dp(16f);
+            float right = panelBounds.right - dp(16f);
+            optionBounds[i].set(left, top, right, top + rowHeight);
+            settingsOptionBounds[i].set(left, top, right, top + rowHeight);
         }
 
         float closeWidth = dp(100f);
@@ -320,9 +333,10 @@ public final class DvdBounceView extends View {
             drawDvdLogo(canvas);
         }
 
-        drawScoreButton(canvas);
-        drawVariablesButton(canvas);
-        if (scorePanelOpen) {
+        drawSettingsButton(canvas);
+        if (settingsPanelOpen) {
+            drawSettingsPanel(canvas);
+        } else if (scorePanelOpen) {
             drawScorePanel(canvas);
         } else if (variablesPanelOpen) {
             drawVariablesPanel(canvas);
@@ -375,12 +389,138 @@ public final class DvdBounceView extends View {
         canvas.drawText(letter, centerX, textBaseline, uiPaint);
     }
 
-    private void drawScoreButton(Canvas canvas) {
-        drawLetterButton(canvas, scoreButtonBounds, "P");
+    private void drawSettingsButton(Canvas canvas) {
+        float centerX = settingsButtonBounds.centerX();
+        float centerY = settingsButtonBounds.centerY();
+        float radius = dp(8f);
+        float toothInner = dp(10f);
+        float toothOuter = dp(14f);
+
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(BUTTON_COLOR);
+        canvas.drawCircle(centerX, centerY, settingsButtonBounds.width() * 0.5f, uiPaint);
+
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(dp(1.2f));
+        uiPaint.setColor(DVD_BLUE);
+        canvas.drawCircle(centerX, centerY, settingsButtonBounds.width() * 0.5f, uiPaint);
+
+        uiPaint.setStrokeWidth(dp(2.6f));
+        uiPaint.setStrokeCap(Paint.Cap.ROUND);
+        for (int i = 0; i < 8; i++) {
+            double angle = Math.PI * 2.0 * i / 8.0;
+            float dx = (float) Math.cos(angle);
+            float dy = (float) Math.sin(angle);
+            canvas.drawLine(
+                    centerX + dx * toothInner,
+                    centerY + dy * toothInner,
+                    centerX + dx * toothOuter,
+                    centerY + dy * toothOuter,
+                    uiPaint
+            );
+        }
+        canvas.drawCircle(centerX, centerY, radius, uiPaint);
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(BUTTON_COLOR);
+        canvas.drawCircle(centerX, centerY, dp(3f), uiPaint);
+        uiPaint.setStrokeCap(Paint.Cap.BUTT);
     }
 
-    private void drawVariablesButton(Canvas canvas) {
-        drawLetterButton(canvas, variablesButtonBounds, "V");
+    private void drawSettingsPanel(Canvas canvas) {
+        drawPanelBackground(canvas);
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(20f));
+        uiPaint.setColor(Color.WHITE);
+        canvas.drawText("Configurações",
+                panelBounds.left + dp(20f), panelBounds.top + dp(34f), uiPaint);
+
+        uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(12f));
+        uiPaint.setColor(Color.rgb(166, 178, 194));
+        canvas.drawText("Recursos do DVD Screen",
+                panelBounds.left + dp(20f), panelBounds.top + dp(56f), uiPaint);
+
+        drawSettingsRow(canvas, 0, "Variáveis",
+                "Escolher a aparência da logo DVD", "›");
+        drawSettingsRow(canvas, 1, "Pontuação",
+                "Ver seus pontos por colisões", String.valueOf(score));
+        drawSettingsRow(canvas, 2, "Efeito sonoro",
+                soundEnabled ? "Som ativado nas colisões" : "Som desativado",
+                soundEnabled ? "ON" : "OFF");
+
+        if (settingsOptionBounds[2].width() > 0f) {
+            RectF row = settingsOptionBounds[2];
+            float toggleWidth = dp(42f);
+            float toggleHeight = dp(22f);
+            float toggleRight = row.right - dp(13f);
+            float toggleLeft = toggleRight - toggleWidth;
+            float toggleTop = row.centerY() - toggleHeight * 0.5f;
+            uiPaint.setStyle(Paint.Style.FILL);
+            uiPaint.setColor(soundEnabled ? DVD_BLUE : Color.rgb(70, 82, 98));
+            canvas.drawRoundRect(toggleLeft, toggleTop, toggleRight,
+                    toggleTop + toggleHeight, toggleHeight * 0.5f, toggleHeight * 0.5f, uiPaint);
+            uiPaint.setColor(Color.WHITE);
+            float knobX = soundEnabled ? toggleRight - toggleHeight * 0.5f
+                    : toggleLeft + toggleHeight * 0.5f;
+            canvas.drawCircle(knobX, row.centerY(), dp(8f), uiPaint);
+        }
+
+        drawPanelClose(canvas);
+    }
+
+    private void drawSettingsRow(Canvas canvas, int index, String title,
+                                 String description, String trailingValue) {
+        RectF row = settingsOptionBounds[index];
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(ROW_COLOR);
+        canvas.drawRoundRect(row, dp(9f), dp(9f), uiPaint);
+
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(14f));
+        uiPaint.setColor(Color.rgb(238, 242, 248));
+        canvas.drawText(title, row.left + dp(13f), row.centerY() - dp(2f), uiPaint);
+
+        uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(10f));
+        uiPaint.setColor(Color.rgb(156, 169, 185));
+        canvas.drawText(description, row.left + dp(13f), row.centerY() + dp(14f), uiPaint);
+
+        if (index != 2) {
+            uiPaint.setTextAlign(Paint.Align.RIGHT);
+            uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            uiPaint.setTextSize(index == 1 ? dp(14f) : dp(22f));
+            uiPaint.setColor(DVD_BLUE);
+            canvas.drawText(trailingValue, row.right - dp(14f), row.centerY() + dp(5f), uiPaint);
+        }
+    }
+
+    private void drawPanelBackground(Canvas canvas) {
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(Color.argb(190, 0, 0, 0));
+        canvas.drawRect(0f, 0f, getWidth(), getHeight(), uiPaint);
+
+        uiPaint.setColor(PANEL_COLOR);
+        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(dp(1.2f));
+        uiPaint.setColor(Color.rgb(38, 69, 100));
+        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+    }
+
+    private void drawPanelClose(Canvas canvas) {
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(12f));
+        uiPaint.setColor(DVD_BLUE);
+        Paint.FontMetrics closeMetrics = uiPaint.getFontMetrics();
+        float closeBaseline = closeBounds.centerY()
+                - (closeMetrics.ascent + closeMetrics.descent) * 0.5f;
+        canvas.drawText("FECHAR", closeBounds.centerX(), closeBaseline, uiPaint);
     }
 
     private void drawScorePanel(Canvas canvas) {
@@ -515,6 +655,32 @@ public final class DvdBounceView extends View {
         float touchX = event.getX();
         float touchY = event.getY();
 
+        if (settingsPanelOpen) {
+            if (closeBounds.contains(touchX, touchY)
+                    || !panelBounds.contains(touchX, touchY)) {
+                settingsPanelOpen = false;
+                invalidate();
+                performClick();
+                return true;
+            }
+
+            if (settingsOptionBounds[0].contains(touchX, touchY)) {
+                settingsPanelOpen = false;
+                variablesPanelOpen = true;
+            } else if (settingsOptionBounds[1].contains(touchX, touchY)) {
+                settingsPanelOpen = false;
+                scorePanelOpen = true;
+            } else if (settingsOptionBounds[2].contains(touchX, touchY)) {
+                soundEnabled = !soundEnabled;
+                if (soundEnabledChangedListener != null) {
+                    soundEnabledChangedListener.onSoundEnabledChanged(soundEnabled);
+                }
+            }
+            invalidate();
+            performClick();
+            return true;
+        }
+
         if (scorePanelOpen) {
             if (closeBounds.contains(touchX, touchY)
                     || !panelBounds.contains(touchX, touchY)) {
@@ -549,14 +715,8 @@ public final class DvdBounceView extends View {
             return true;
         }
 
-        if (scoreButtonBounds.contains(touchX, touchY)) {
-            scorePanelOpen = true;
-            invalidate();
-            performClick();
-            return true;
-        }
-        if (variablesButtonBounds.contains(touchX, touchY)) {
-            variablesPanelOpen = true;
+        if (settingsButtonBounds.contains(touchX, touchY)) {
+            settingsPanelOpen = true;
             invalidate();
             performClick();
             return true;
@@ -701,6 +861,9 @@ public final class DvdBounceView extends View {
     }
 
     private void playBounceSound() {
+        if (!soundEnabled) {
+            return;
+        }
         if (bounceAudioTrack != null) {
             try {
                 if (bounceAudioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
