@@ -135,11 +135,21 @@ void drawCentered(SDL_Renderer* renderer, const std::string& text,
 }
 
 SDL_Texture* loadLogo(SDL_Renderer* renderer, const char* filename) {
+    const char* prefixes[] = {
+        APP_ASSET_DIR,          // Installed PKG path on a real PS3.
+        "USRDIR/assets/",      // aPS3e folder-format title, current directory = title root.
+        "assets/"              // aPS3e folder-format title, current directory = USRDIR.
+    };
     char path[256];
-    ::snprintf(path, sizeof(path), "%s%s", APP_ASSET_DIR, filename);
-    SDL_Surface* surface = SDL_LoadBMP(path);
+    SDL_Surface* surface = NULL;
+    for (unsigned int i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); ++i) {
+        ::snprintf(path, sizeof(path), "%s%s", prefixes[i], filename);
+        surface = SDL_LoadBMP(path);
+        if (surface != NULL) break;
+    }
     if (surface == NULL) {
-        logMessage("asset: failed to load %s (%s)", path, SDL_GetError());
+        logMessage("asset: failed to load %s from PKG/folder paths (%s)",
+                   filename, SDL_GetError());
         return NULL;
     }
     const Uint32 black = SDL_MapRGB(surface->format, 0, 0, 0);
@@ -252,6 +262,9 @@ int main(int argc, char** argv) {
     (void)argv;
 
     g_logFile = std::fopen(APP_LOG_PATH, "w");
+    if (g_logFile == NULL) {
+        g_logFile = std::fopen("dvd-screen.log", "w");
+    }
     logMessage("DVD Screen PS3 boot");
     logMessage("stage: SDL video initialization");
 
