@@ -66,11 +66,16 @@ jobs:
             echo "::error::ANDROID_KEYSTORE_PASSWORD nao corresponde ao keystore de ANDROID_KEYSTORE_BASE64. Atualize a senha usando a mesma chave/pacote."
             exit 1
           fi
-          if ! keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::ANDROID_KEY_ALIAS nao existe dentro do keystore informado."
+          if ! keytool -list -keystore "$KEYSTORE" -storetype JKS -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::ANDROID_KEY_ALIAS nao existe dentro do keystore JKS informado."
             exit 1
           fi
-          echo "Keystore, senha e alias validados."
+          if ! keytool -certreq -keystore "$KEYSTORE" -storetype JKS -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" -alias "$ANDROID_KEY_ALIAS" -file "$RUNNER_TEMP/dvd-screen-signing-check.csr" >/dev/null 2>&1; then
+            echo "::error::ANDROID_KEY_PASSWORD nao corresponde a chave privada do alias informado."
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/dvd-screen-signing-check.csr"
+          echo "Keystore, senha do keystore, senha da chave privada e alias validados."
 
       - name: Sign release APK with V1, V2, V3 and V4
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
