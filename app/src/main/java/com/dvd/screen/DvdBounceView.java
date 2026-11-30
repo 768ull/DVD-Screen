@@ -18,6 +18,7 @@ import android.graphics.drawable.Drawable;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
 import android.util.AttributeSet;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
@@ -140,7 +141,7 @@ public final class DvdBounceView extends View {
     private final RectF miniGameMenuCloseBounds = new RectF();
     private final RectF miniGameMemoryNewRoundBounds = new RectF();
     private final RectF miniGameMemoryBackBounds = new RectF();
-    private final RectF[] miniGameMenuCards = {new RectF(), new RectF()};
+    private final RectF[] miniGameMenuCards = {new RectF(), new RectF(), new RectF()};
     private final RectF[] miniGameMemoryCells = {
             new RectF(), new RectF(), new RectF(),
             new RectF(), new RectF(), new RectF()
@@ -196,6 +197,8 @@ public final class DvdBounceView extends View {
     private static final int MINI_GAME_SCREEN_MENU = 0;
     private static final int MINI_GAME_SCREEN_TIC_TAC_TOE = 1;
     private static final int MINI_GAME_SCREEN_MEMORY = 2;
+    private static final int MINI_GAME_SCREEN_STACKING = 3;
+    private final CdDvdTowerGame stackingGame;
     private int miniGameScreen = MINI_GAME_SCREEN_MENU;
     private boolean miniGamePanelOpen;
     private boolean miniGameCpuMode;
@@ -273,6 +276,7 @@ public final class DvdBounceView extends View {
 
     public DvdBounceView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        stackingGame = new CdDvdTowerGame(context);
         setBackgroundColor(Color.BLACK);
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setClickable(true);
@@ -627,20 +631,26 @@ public final class DvdBounceView extends View {
         float right = miniGamePanelBounds.right - dp(12f);
         float centerY = miniGamePanelBounds.centerY();
 
-        // The catalog is a compact pair of cards, with its own small footer.
-        float cardGap = dp(8f);
+        // Two small cards share the first row; the physics tower gets a full-width
+        // second row so its title remains readable without enlarging the menu.
+        float cardGap = dp(6f);
         float cardWidth = (right - left - cardGap) * 0.5f;
-        float cardHeight = Math.min(dp(42f), miniGamePanelBounds.height() * 0.33f);
-        float cardTop = miniGamePanelBounds.top + dp(46f);
-        if (cardTop + cardHeight > miniGamePanelBounds.bottom - dp(22f)) {
-            cardTop = miniGamePanelBounds.top + dp(42f);
-            cardHeight = Math.max(dp(22f),
-                    miniGamePanelBounds.bottom - dp(22f) - cardTop);
+        float firstCardTop = miniGamePanelBounds.top + dp(44f);
+        float availableCardsHeight = miniGamePanelBounds.bottom - dp(24f) - firstCardTop;
+        float cardHeight = Math.min(dp(36f),
+                Math.max(dp(18f), (availableCardsHeight - cardGap) * 0.5f));
+        float secondCardTop = firstCardTop + cardHeight + cardGap;
+        float maxCardBottom = miniGamePanelBounds.bottom - dp(24f);
+        if (secondCardTop + cardHeight > maxCardBottom) {
+            cardHeight = Math.max(dp(16f),
+                    (maxCardBottom - firstCardTop - cardGap) * 0.5f);
+            secondCardTop = firstCardTop + cardHeight + cardGap;
         }
-        miniGameMenuCards[0].set(left, cardTop,
-                left + cardWidth, cardTop + cardHeight);
-        miniGameMenuCards[1].set(left + cardWidth + cardGap, cardTop,
-                right, cardTop + cardHeight);
+        miniGameMenuCards[0].set(left, firstCardTop,
+                left + cardWidth, firstCardTop + cardHeight);
+        miniGameMenuCards[1].set(left + cardWidth + cardGap, firstCardTop,
+                right, firstCardTop + cardHeight);
+        miniGameMenuCards[2].set(left, secondCardTop, right, secondCardTop + cardHeight);
         miniGameMenuCloseBounds.set(
                 miniGamePanelBounds.centerX() - dp(38f),
                 miniGamePanelBounds.bottom - dp(20f),
@@ -901,7 +911,13 @@ public final class DvdBounceView extends View {
 
         drawMiniGameButton(canvas);
         drawSettingsButton(canvas);
-        if (miniGamePanelOpen) {
+        if (miniGamePanelOpen && miniGameScreen == MINI_GAME_SCREEN_STACKING) {
+            stackingGame.draw(canvas, getWidth(), getHeight(),
+                    getResources().getDisplayMetrics().density);
+            if (!stackingGame.isGameOver()) {
+                postInvalidateOnAnimation();
+            }
+        } else if (miniGamePanelOpen) {
             drawMiniGamePanel(canvas);
         } else if (settingsPanelOpen) {
             drawSettingsPanel(canvas);
@@ -1436,6 +1452,8 @@ public final class DvdBounceView extends View {
                 "💿", "Jogo da Velha", "2 pessoas ou CPU");
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[1],
                 "💾", "Memória", "Combine os pares");
+        drawMiniGameCatalogCard(canvas, miniGameMenuCards[2],
+                "💿", "Torre CD/DVD", "Empilhe sem derrubar");
         drawMiniGameActionButton(canvas, miniGameMenuCloseBounds, "FECHAR", false);
     }
 
@@ -2358,7 +2376,12 @@ public final class DvdBounceView extends View {
         touchColorCandidate = false;
 
         if (miniGamePanelOpen) {
-            if (miniGameScreen == MINI_GAME_SCREEN_MENU) {
+            if (miniGameScreen == MINI_GAME_SCREEN_STACKING) {
+                if (stackingGame.handleTap(touchX, touchY)
+                        == CdDvdTowerGame.ACTION_BACK) {
+                    returnToMiniGameMenu();
+                }
+            } else if (miniGameScreen == MINI_GAME_SCREEN_MENU) {
                 if (miniGameMenuCloseBounds.contains(touchX, touchY)
                         || !miniGamePanelBounds.contains(touchX, touchY)) {
                     miniGamePanelOpen = false;
@@ -2368,6 +2391,11 @@ public final class DvdBounceView extends View {
                 } else if (miniGameMenuCards[1].contains(touchX, touchY)) {
                     miniGameScreen = MINI_GAME_SCREEN_MEMORY;
                     startNewMemoryGameRound();
+                } else if (miniGameMenuCards[2].contains(touchX, touchY)) {
+                    miniGameScreen = MINI_GAME_SCREEN_STACKING;
+                    stackingGame.start(getWidth(), getHeight(),
+                            getResources().getDisplayMetrics().density);
+                    requestFocus();
                 }
             } else if ((miniGameScreen == MINI_GAME_SCREEN_MEMORY
                     ? miniGameMemoryBackBounds : miniGameBackBounds).contains(touchX, touchY)
@@ -2699,6 +2727,18 @@ public final class DvdBounceView extends View {
         return true;
     }
 
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (miniGamePanelOpen && miniGameScreen == MINI_GAME_SCREEN_STACKING
+                && (keyCode == KeyEvent.KEYCODE_SPACE
+                || keyCode == KeyEvent.KEYCODE_ENTER)) {
+            stackingGame.dropOrRestart();
+            invalidate();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
     private void updateFromFrameClock() {
         long now = System.nanoTime();
 
@@ -2925,6 +2965,7 @@ public final class DvdBounceView extends View {
     @Override
     protected void onDetachedFromWindow() {
         releaseBounceSound();
+        stackingGame.release();
         if (mediaEmojiBitmap != null) {
             mediaEmojiBitmap.recycle();
             mediaEmojiBitmap = null;
