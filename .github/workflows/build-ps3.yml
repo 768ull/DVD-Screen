@@ -120,8 +120,16 @@ jobs:
             -iso-level 3 -R -J -V "DVD_SCREEN" \
             -o ps3/dvd_screen_ps3.iso dist/DVD-Screen-PS3
           test -s ps3/dvd_screen_ps3.iso
-          file ps3/dvd_screen_ps3.iso
-          sha256sum ps3/dvd_screen_ps3.iso
+
+          # The aPS3e FAQ also supports folder-format titles. Export the exact
+          # PARAM.SFO + EBOOT.BIN + assets tree for its config/games directory.
+          mkdir -p dist/aPS3e/DVDS00001
+          cp -a ps3/build/pkg/. dist/aPS3e/DVDS00001/
+          (cd dist && zip -qr ../ps3/dvd_screen_ps3_folder.zip aPS3e)
+          test -s ps3/dvd_screen_ps3_folder.zip
+
+          file ps3/dvd_screen_ps3.iso ps3/dvd_screen_ps3_folder.zip
+          sha256sum ps3/dvd_screen_ps3.iso ps3/dvd_screen_ps3_folder.zip
 
       - name: Publish PKG and ISO as the latest GitHub Release
         env:
@@ -136,8 +144,9 @@ jobs:
           gh release create "$TAG" \
             ps3/dvd_screen_ps3.pkg \
             ps3/dvd_screen_ps3.iso \
+            ps3/dvd_screen_ps3_folder.zip \
             ps3/build/pkg/USRDIR/EBOOT.BIN \
-            --title "DVD Screen para PS3 — PKG e ISO" \
-            --notes "Versao nativa PPU/SDL2. O PKG e o instalador homebrew. A ISO e uma ISO de dados com o instalador dentro; ela nao e uma ISO de jogo PS3 bootavel. Requer PS3 com CFW/HEN compativel. A compilacao passou pelos testes de movimento e verificacoes do pacote; nao houve teste em hardware PS3 nesta execucao." \
+            --title "DVD Screen para PS3 — PKG, ISO e pasta" \
+            --notes "Versao nativa PPU/SDL2. O PKG e o instalador homebrew. A ISO e uma ISO de dados com o instalador dentro; ela nao e uma ISO de jogo PS3 bootavel. Requer PS3 com CFW/HEN compativel. Inclui tambem uma pasta compactada com PARAM.SFO, EBOOT.BIN e assets para importacao no aPS3e. A compilacao passou pelos testes e verificacoes do pacote; nao houve teste em hardware PS3 ou no aPS3e nesta execucao." \
             --latest
           echo "Release publicada: https://github.com/768ull/DVD-Screen/releases/tag/$TAG"
