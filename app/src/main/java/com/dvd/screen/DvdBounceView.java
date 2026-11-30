@@ -5,6 +5,9 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.RadialGradient;
+import android.graphics.SweepGradient;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.media.AudioAttributes;
@@ -31,10 +34,13 @@ public final class DvdBounceView extends View {
     public static final int SKIN_DVD_VIDEO = 0;
     public static final int SKIN_CLASSIC = 1;
     public static final int SKIN_DVD_VIDEO_ALT = 2;
-    private static final int SKIN_COUNT = 3;
+    public static final int SKIN_DVD_DISC = 3;
+    public static final int SKIN_CD_DISC = 4;
+    private static final int SKIN_COUNT = 5;
 
     private static final float LOGO_ASPECT_RATIO = 263f / 117f;
     private static final float ALT_ASPECT_RATIO = 263f / 145f;
+    private static final float DISC_ASPECT_RATIO = 1f;
     private static final float SPEED_DP_PER_SECOND = 125f;
     private static final double FIXED_STEP_SECONDS = 1.0 / 120.0;
     private static final double MAX_FRAME_DELTA_SECONDS = 1.0 / 30.0;
@@ -47,22 +53,34 @@ public final class DvdBounceView extends View {
     private static final String[] SKIN_NAMES = {
             "DVD Video",
             "DVD Classico",
-            "DVD Video (Alt)"
+            "DVD Video (Alt)",
+            "Disco DVD",
+            "Disco CD"
     };
     private static final String[] SKIN_DESCRIPTIONS = {
             "Logotipo completo com VIDEO",
             "DVD com disco e furo central, sem VIDEO",
-            "VIDEO separado abaixo do disco"
+            "VIDEO separado abaixo do disco",
+            "Disco DVD prateado com reflexos",
+            "Disco CD prateado com arco-iris"
     };
 
     private final Random random = new Random();
     private final Paint logoTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint uiPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint discPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint discRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint discAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint discLabelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Shader discSurfaceShader;
+    private Shader discSweepShader;
+    private float discShaderSize = -1f;
+    private int discShaderSkin = -1;
     private final RectF settingsButtonBounds = new RectF();
     private final RectF panelBounds = new RectF();
     private final RectF closeBounds = new RectF();
     private final RectF[] optionBounds = {
-            new RectF(), new RectF(), new RectF()
+            new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
     private final RectF[] settingsOptionBounds = {
             new RectF(), new RectF(), new RectF()
@@ -152,6 +170,10 @@ public final class DvdBounceView extends View {
         return soundEnabled;
     }
 
+    private boolean isDiscSkin(int requestedSkin) {
+        return requestedSkin == SKIN_DVD_DISC || requestedSkin == SKIN_CD_DISC;
+    }
+
     private int drawableForSkin(int requestedSkin) {
         switch (requestedSkin) {
             case SKIN_CLASSIC:
@@ -164,10 +186,19 @@ public final class DvdBounceView extends View {
     }
 
     private float aspectRatioForSkin() {
+        if (isDiscSkin(skin)) {
+            return DISC_ASPECT_RATIO;
+        }
         return skin == SKIN_DVD_VIDEO_ALT ? ALT_ASPECT_RATIO : LOGO_ASPECT_RATIO;
     }
 
     private void loadSkinDrawable() {
+        if (isDiscSkin(skin)) {
+            // Disc skins are drawn directly with metallic gradients and labels.
+            logo = null;
+            logoTextPaint.setColor(logoColor);
+            return;
+        }
         Drawable source = getContext().getDrawable(drawableForSkin(skin));
         if (source == null) {
             throw new IllegalStateException("DVD logo skin drawable is missing");
@@ -183,7 +214,7 @@ public final class DvdBounceView extends View {
 
     public void setSkin(int requestedSkin) {
         int safeSkin = Math.max(0, Math.min(SKIN_COUNT - 1, requestedSkin));
-        if (skin == safeSkin && logo != null) {
+        if (skin == safeSkin && (logo != null || isDiscSkin(safeSkin))) {
             return;
         }
 
@@ -237,7 +268,7 @@ public final class DvdBounceView extends View {
         );
 
         float panelWidth = Math.min(dp(440f), Math.max(dp(260f), width - dp(32f)));
-        float panelHeight = Math.min(dp(310f), Math.max(dp(230f), animationAreaHeight - dp(20f)));
+        float panelHeight = Math.min(dp(430f), Math.max(dp(230f), animationAreaHeight - dp(20f)));
         float panelLeft = (width - panelWidth) * 0.5f;
         float panelTop = Math.max(dp(10f), (animationAreaHeight - panelHeight) * 0.5f);
         panelBounds.set(panelLeft, panelTop, panelLeft + panelWidth, panelTop + panelHeight);
@@ -245,14 +276,20 @@ public final class DvdBounceView extends View {
         float rowTop = panelTop + dp(82f);
         float footerTop = panelBounds.bottom - dp(48f);
         float gap = dp(7f);
-        float availableRows = Math.max(dp(96f), footerTop - rowTop - gap * 2f);
-        float rowHeight = Math.min(dp(54f), availableRows / 3f);
+        float availableRows = Math.max(dp(90f),
+                footerTop - rowTop - gap * (SKIN_COUNT - 1));
+        float rowHeight = Math.min(dp(49f), availableRows / SKIN_COUNT);
 
         for (int i = 0; i < SKIN_COUNT; i++) {
             float top = rowTop + i * (rowHeight + gap);
             float left = panelLeft + dp(16f);
             float right = panelBounds.right - dp(16f);
             optionBounds[i].set(left, top, right, top + rowHeight);
+        }
+        for (int i = 0; i < settingsOptionBounds.length; i++) {
+            float top = rowTop + i * (rowHeight + gap);
+            float left = panelLeft + dp(16f);
+            float right = panelBounds.right - dp(16f);
             settingsOptionBounds[i].set(left, top, right, top + rowHeight);
         }
 
@@ -358,6 +395,11 @@ public final class DvdBounceView extends View {
     }
 
     private void drawDvdLogo(Canvas canvas) {
+        if (isDiscSkin(skin)) {
+            drawOpticalDisc(canvas);
+            return;
+        }
+
         float graphicHeight = logoWidth / LOGO_ASPECT_RATIO;
         int drawWidth = Math.max(1, Math.round(logoWidth));
         int drawHeight = Math.max(1, Math.round(graphicHeight));
@@ -376,6 +418,126 @@ public final class DvdBounceView extends View {
             float baseline = renderY + logoHeight - dp(3f);
             canvas.drawText("VIDEO", renderX + logoWidth * 0.5f, baseline, logoTextPaint);
         }
+    }
+
+    private void ensureDiscShaders(float radius) {
+        if (discSurfaceShader != null
+                && Math.abs(discShaderSize - logoWidth) < 0.5f
+                && discShaderSkin == skin) {
+            return;
+        }
+
+        int[] metalColors = {
+                Color.rgb(250, 252, 255),
+                Color.rgb(166, 178, 193),
+                Color.rgb(245, 248, 252),
+                Color.rgb(119, 132, 149),
+                Color.rgb(238, 242, 248)
+        };
+        float[] metalStops = {0f, 0.24f, 0.52f, 0.82f, 1f};
+        discSurfaceShader = new RadialGradient(
+                radius * 0.42f, radius * 0.34f, radius * 1.35f,
+                metalColors, metalStops, Shader.TileMode.CLAMP
+        );
+
+        int[] dvdSpectrum = {
+                Color.rgb(135, 119, 226),
+                Color.rgb(82, 174, 239),
+                Color.rgb(114, 210, 169),
+                Color.rgb(242, 205, 121),
+                Color.rgb(224, 133, 190),
+                Color.rgb(135, 119, 226)
+        };
+        int[] cdSpectrum = {
+                Color.rgb(101, 171, 255),
+                Color.rgb(93, 222, 196),
+                Color.rgb(244, 224, 125),
+                Color.rgb(250, 147, 167),
+                Color.rgb(173, 139, 245),
+                Color.rgb(101, 171, 255)
+        };
+        discSweepShader = new SweepGradient(
+                radius, radius,
+                skin == SKIN_DVD_DISC ? dvdSpectrum : cdSpectrum,
+                null
+        );
+        discShaderSize = logoWidth;
+        discShaderSkin = skin;
+    }
+
+    private void drawOpticalDisc(Canvas canvas) {
+        float radius = logoWidth * 0.5f;
+        float center = radius;
+        ensureDiscShaders(radius);
+
+        int saveCount = canvas.save();
+        canvas.translate(renderX, renderY);
+
+        discPaint.setStyle(Paint.Style.FILL);
+        discPaint.setShader(null);
+        discPaint.setColor(Color.rgb(46, 55, 67));
+        canvas.drawCircle(center, center, radius * 0.985f, discPaint);
+        discPaint.setShader(discSurfaceShader);
+        canvas.drawCircle(center, center, radius * 0.955f, discPaint);
+        discPaint.setShader(null);
+
+        discRingPaint.setStyle(Paint.Style.STROKE);
+        discRingPaint.setStrokeWidth(Math.max(dp(0.7f), radius * 0.006f));
+        discRingPaint.setColor(Color.argb(72, 65, 78, 96));
+        canvas.drawCircle(center, center, radius * 0.88f, discRingPaint);
+        canvas.drawCircle(center, center, radius * 0.53f, discRingPaint);
+        canvas.drawCircle(center, center, radius * 0.34f, discRingPaint);
+
+        discRingPaint.setStrokeWidth(radius * 0.115f);
+        discRingPaint.setShader(discSweepShader);
+        canvas.drawCircle(center, center, radius * 0.70f, discRingPaint);
+        discRingPaint.setShader(null);
+
+        discAccentPaint.setStyle(Paint.Style.STROKE);
+        discAccentPaint.setStrokeWidth(Math.max(dp(1.3f), radius * 0.025f));
+        discAccentPaint.setColor(logoColor);
+        canvas.drawCircle(center, center, radius * 0.925f, discAccentPaint);
+
+        discLabelPaint.setStyle(Paint.Style.FILL);
+        discLabelPaint.setTextAlign(Paint.Align.CENTER);
+        discLabelPaint.setColor(Color.rgb(45, 55, 69));
+        if (skin == SKIN_DVD_DISC) {
+            discLabelPaint.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+            discLabelPaint.setTextSize(radius * 0.285f);
+            canvas.drawText("DVD", center, center - radius * 0.13f, discLabelPaint);
+            discLabelPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            discLabelPaint.setTextSize(radius * 0.092f);
+            canvas.drawText("VIDEO • DIGITAL DISC",
+                    center, center + radius * 0.285f, discLabelPaint);
+        } else {
+            discLabelPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            discLabelPaint.setTextSize(radius * 0.115f);
+            canvas.drawText("COMPACT DISC",
+                    center, center - radius * 0.13f, discLabelPaint);
+            discLabelPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            discLabelPaint.setTextSize(radius * 0.085f);
+            canvas.drawText("DIGITAL AUDIO",
+                    center, center + radius * 0.285f, discLabelPaint);
+        }
+
+        discPaint.setShader(new RadialGradient(
+                center - radius * 0.025f, center - radius * 0.035f, radius * 0.19f,
+                new int[] {Color.WHITE, Color.rgb(165, 176, 190), Color.rgb(232, 237, 244)},
+                null, Shader.TileMode.CLAMP
+        ));
+        canvas.drawCircle(center, center, radius * 0.155f, discPaint);
+        discPaint.setShader(null);
+        discAccentPaint.setStrokeWidth(Math.max(dp(0.8f), radius * 0.009f));
+        discAccentPaint.setColor(Color.argb(190,
+                Color.red(logoColor), Color.green(logoColor), Color.blue(logoColor)));
+        canvas.drawCircle(center, center, radius * 0.118f, discAccentPaint);
+        discPaint.setStyle(Paint.Style.FILL);
+        discPaint.setColor(Color.rgb(20, 25, 33));
+        canvas.drawCircle(center, center, radius * 0.067f, discPaint);
+        discPaint.setColor(Color.rgb(4, 7, 12));
+        canvas.drawCircle(center, center, radius * 0.038f, discPaint);
+
+        canvas.restoreToCount(saveCount);
     }
 
     private void drawLetterButton(Canvas canvas, RectF bounds, String letter) {
@@ -915,8 +1077,11 @@ public final class DvdBounceView extends View {
         lastLogoHue = hue;
         float[] hsv = new float[] {hue, 0.96f, 1f};
         logoColor = Color.HSVToColor(hsv);
-        logo.setTint(logoColor);
+        if (logo != null) {
+            logo.setTint(logoColor);
+        }
         logoTextPaint.setColor(logoColor);
+        discShaderSize = -1f;
         invalidate();
     }
 
