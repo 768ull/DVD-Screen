@@ -43,6 +43,7 @@ public final class DvdBounceView extends View {
 
     public static final int INTERACTIVE_OPTION_MODE = 0;
     public static final int INTERACTIVE_OPTION_TOUCH_COLOR = 1;
+    public static final int INTERACTIVE_OPTION_AUTO_COLORS = 2;
 
     public static final int SKIN_DVD_VIDEO = 0;
     public static final int SKIN_CLASSIC = 1;
@@ -132,6 +133,8 @@ public final class DvdBounceView extends View {
     private boolean soundEnabled = true;
     private boolean interactiveModeEnabled;
     private boolean touchColorEnabled;
+    private boolean autoColorsEnabled = true;
+    private boolean pendingLogoPress;
     private boolean draggingLogo;
     private boolean interactivePhysicsActive;
     private boolean touchColorCandidate;
@@ -140,6 +143,7 @@ public final class DvdBounceView extends View {
     private float dragOffsetY;
     private float pointerDownX;
     private float pointerDownY;
+    private long pointerDownTime;
     private float lastDragX;
     private float lastDragY;
     private float lastDragDirectionX;
@@ -268,6 +272,23 @@ public final class DvdBounceView extends View {
         return touchColorEnabled;
     }
 
+    public void setAutoColorsEnabled(boolean enabled) {
+        autoColorsEnabled = enabled;
+        // Disabling the color system always restores the classic white DVD logo.
+        // Re-enabling starts from white; the next permitted color action changes it.
+        logoColor = Color.WHITE;
+        lastLogoHue = -1f;
+        if (logo != null) {
+            logo.setTint(logoColor);
+        }
+        logoTextPaint.setColor(logoColor);
+        invalidate();
+    }
+
+    public boolean areAutoColorsEnabled() {
+        return autoColorsEnabled;
+    }
+
     private void notifyInteractiveOptionChanged(int option, boolean enabled) {
         if (interactiveOptionChangedListener != null) {
             interactiveOptionChangedListener.onInteractiveOptionChanged(option, enabled);
@@ -372,7 +393,7 @@ public final class DvdBounceView extends View {
         );
 
         float panelWidth = Math.min(dp(440f), Math.max(dp(260f), width - dp(32f)));
-        float panelHeight = Math.min(dp(470f), Math.max(dp(230f), animationAreaHeight - dp(20f)));
+        float panelHeight = Math.min(dp(510f), Math.max(dp(230f), animationAreaHeight - dp(20f)));
         float panelLeft = (width - panelWidth) * 0.5f;
         float panelTop = Math.max(dp(10f), (animationAreaHeight - panelHeight) * 0.5f);
         panelBounds.set(panelLeft, panelTop, panelLeft + panelWidth, panelTop + panelHeight);
@@ -383,8 +404,10 @@ public final class DvdBounceView extends View {
         float availableRows = Math.max(dp(90f),
                 footerTop - rowTop - gap * (SKIN_COUNT - 1));
         float rowHeight = Math.min(dp(49f), availableRows / SKIN_COUNT);
+        float settingsRowTop = panelTop + dp(70f);
+        float settingsGap = dp(5f);
         float settingsAvailableRows = Math.max(dp(90f),
-                footerTop - rowTop - gap * (settingsOptionBounds.length - 1));
+                footerTop - settingsRowTop - settingsGap * (settingsOptionBounds.length - 1));
         float settingsRowHeight = Math.min(dp(49f),
                 settingsAvailableRows / settingsOptionBounds.length);
 
@@ -395,7 +418,7 @@ public final class DvdBounceView extends View {
             optionBounds[i].set(left, top, right, top + rowHeight);
         }
         for (int i = 0; i < settingsOptionBounds.length; i++) {
-            float top = rowTop + i * (settingsRowHeight + gap);
+            float top = settingsRowTop + i * (settingsRowHeight + settingsGap);
             float left = panelLeft + dp(16f);
             float right = panelBounds.right - dp(16f);
             settingsOptionBounds[i].set(left, top, right, top + settingsRowHeight);
@@ -769,12 +792,16 @@ public final class DvdBounceView extends View {
                 soundEnabled ? "Som ativado nas colisões" : "Som desativado", "");
         drawSettingsRow(canvas, 4, "Modo interativo",
                 "Segure, arraste, chacoalhe e lance a logo", "");
-        drawSettingsRow(canvas, 5, "Cor ao tocar",
-                "Mudar a cor da logo quando tocar nela", "");
+        drawSettingsRow(canvas, 5, "Mudar cor ao tocar",
+                "Toque curto na logo troca a cor", "");
+        drawSettingsRow(canvas, 6, "Cores automáticas",
+                autoColorsEnabled ? "Cores ativas; desligue para ficar branca"
+                        : "Desativadas; logo permanece branca", "");
 
         drawSettingsToggle(canvas, 3, soundEnabled);
         drawSettingsToggle(canvas, 4, interactiveModeEnabled);
         drawSettingsToggle(canvas, 5, touchColorEnabled);
+        drawSettingsToggle(canvas, 6, autoColorsEnabled);
 
         drawPanelClose(canvas);
     }
@@ -788,15 +815,17 @@ public final class DvdBounceView extends View {
 
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(14f));
+        uiPaint.setTextSize(dp(12f));
         uiPaint.setColor(Color.rgb(238, 242, 248));
-        float textOffset = Math.min(dp(7f), row.height() * 0.23f);
-        canvas.drawText(title, row.left + dp(13f), row.centerY() - textOffset, uiPaint);
+        float titleOffset = Math.min(dp(6f), row.height() * 0.22f);
+        float descriptionOffset = Math.min(dp(8f), row.height() * 0.31f);
+        canvas.drawText(title, row.left + dp(13f), row.centerY() - titleOffset, uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(10f));
+        uiPaint.setTextSize(dp(9f));
         uiPaint.setColor(Color.rgb(156, 169, 185));
-        canvas.drawText(description, row.left + dp(13f), row.centerY() + textOffset, uiPaint);
+        canvas.drawText(description, row.left + dp(13f),
+                row.centerY() + descriptionOffset, uiPaint);
 
         if (index <= 2) {
             uiPaint.setTextAlign(Paint.Align.RIGHT);
@@ -984,8 +1013,10 @@ public final class DvdBounceView extends View {
         if (action == MotionEvent.ACTION_DOWN) {
             pointerDownX = touchX;
             pointerDownY = touchY;
+            pointerDownTime = event.getEventTime();
             touchMoved = false;
             touchColorCandidate = false;
+            pendingLogoPress = false;
 
             if (settingsPanelOpen || scorePanelOpen || interactiveScorePanelOpen
                     || variablesPanelOpen || settingsButtonBounds.contains(touchX, touchY)) {
@@ -993,23 +1024,39 @@ public final class DvdBounceView extends View {
             }
 
             if (isInsideLogo(touchX, touchY)) {
-                touchColorCandidate = touchColorEnabled;
+                // A down event is only a pending press. It must not move or
+                // launch the logo until the finger crosses Android's touch slop.
+                touchColorCandidate = autoColorsEnabled && touchColorEnabled;
                 if (interactiveModeEnabled) {
-                    beginLogoDrag(event);
+                    pendingLogoPress = true;
+                    velocityTracker = VelocityTracker.obtain();
+                    velocityTracker.addMovement(event);
                 }
             }
             return true;
         }
 
-        if (draggingLogo && velocityTracker != null) {
+        if ((pendingLogoPress || draggingLogo) && velocityTracker != null) {
             velocityTracker.addMovement(event);
         }
 
         if (action == MotionEvent.ACTION_MOVE) {
+            float movement = distance(touchX, touchY, pointerDownX, pointerDownY);
             if (draggingLogo) {
                 moveDraggedLogo(touchX, touchY, event.getEventTime());
-            } else if (touchColorCandidate
-                    && distance(touchX, touchY, pointerDownX, pointerDownY) > touchSlop) {
+            } else if (pendingLogoPress && movement > touchSlop) {
+                if (interactiveModeEnabled) {
+                    beginLogoDragFromPendingPress();
+                    moveDraggedLogo(touchX, touchY, event.getEventTime());
+                } else {
+                    pendingLogoPress = false;
+                    touchColorCandidate = false;
+                    touchMoved = true;
+                    recycleVelocityTracker();
+                }
+            } else if (touchColorCandidate && movement > touchSlop) {
+                // A swipe is never interpreted as a color tap.
+                touchColorCandidate = false;
                 touchMoved = true;
             }
             return true;
@@ -1018,7 +1065,10 @@ public final class DvdBounceView extends View {
         if (action == MotionEvent.ACTION_CANCEL) {
             if (draggingLogo) {
                 finishLogoDrag(false);
+            } else {
+                recycleVelocityTracker();
             }
+            pendingLogoPress = false;
             touchColorCandidate = false;
             touchMoved = false;
             return true;
@@ -1028,20 +1078,24 @@ public final class DvdBounceView extends View {
             return true;
         }
 
+        float movement = distance(touchX, touchY, pointerDownX, pointerDownY);
         if (draggingLogo) {
             moveDraggedLogo(touchX, touchY, event.getEventTime());
             finishLogoDrag(true);
-            if (touchColorCandidate
-                    && distance(touchX, touchY, pointerDownX, pointerDownY) <= touchSlop) {
-                changeLogoColor();
-            }
+            pendingLogoPress = false;
             touchColorCandidate = false;
             performClick();
             return true;
         }
 
-        if (touchColorCandidate
-                && distance(touchX, touchY, pointerDownX, pointerDownY) <= touchSlop) {
+        // This is the only path that changes color from touch: a short tap
+        // that never became a drag. It does not touch velocity or bounce state.
+        if (pendingLogoPress) {
+            pendingLogoPress = false;
+            recycleVelocityTracker();
+        }
+        if (touchColorCandidate && !touchMoved && movement <= touchSlop
+                && autoColorsEnabled) {
             changeLogoColor();
             touchColorCandidate = false;
             performClick();
@@ -1075,6 +1129,10 @@ public final class DvdBounceView extends View {
                 touchColorEnabled = !touchColorEnabled;
                 notifyInteractiveOptionChanged(
                         INTERACTIVE_OPTION_TOUCH_COLOR, touchColorEnabled);
+            } else if (settingsOptionBounds[6].contains(touchX, touchY)) {
+                setAutoColorsEnabled(!autoColorsEnabled);
+                notifyInteractiveOptionChanged(
+                        INTERACTIVE_OPTION_AUTO_COLORS, autoColorsEnabled);
             }
             invalidate();
             performClick();
@@ -1130,14 +1188,19 @@ public final class DvdBounceView extends View {
                 && touchY >= y && touchY <= y + logoHeight;
     }
 
-    private void beginLogoDrag(MotionEvent event) {
+    private void beginLogoDragFromPendingPress() {
         draggingLogo = true;
+        pendingLogoPress = false;
+        touchColorCandidate = false;
         interactivePhysicsActive = false;
-        dragOffsetX = event.getX() - x;
-        dragOffsetY = event.getY() - y;
-        lastDragX = event.getX();
-        lastDragY = event.getY();
-        lastDragEventTime = event.getEventTime();
+
+        // Preserve the exact point where the finger first touched the logo.
+        // This prevents a visual jump when the touch crosses the drag threshold.
+        dragOffsetX = pointerDownX - x;
+        dragOffsetY = pointerDownY - y;
+        lastDragX = pointerDownX;
+        lastDragY = pointerDownY;
+        lastDragEventTime = pointerDownTime;
         lastDragDirectionX = 0f;
         lastDragDirectionY = 0f;
         dragPathDistance = 0f;
@@ -1149,8 +1212,6 @@ public final class DvdBounceView extends View {
         velocityY = 0f;
         previousFrameNanos = 0L;
         frameAccumulator = 0.0;
-        velocityTracker = VelocityTracker.obtain();
-        velocityTracker.addMovement(event);
         previousX = renderX = x;
         previousY = renderY = y;
         invalidate();
@@ -1228,8 +1289,6 @@ public final class DvdBounceView extends View {
             releaseVelocityY *= scale;
         }
 
-        // A tap is not a throw: keep the classic DVD drift so tapping to
-        // recolor the logo does not unexpectedly drop it under gravity.
         boolean actualThrow = launch && (dragPathDistance > touchSlop || shookHard);
         interactivePhysicsActive = actualThrow;
         if (actualThrow) {
@@ -1243,6 +1302,7 @@ public final class DvdBounceView extends View {
             velocityY = speed;
         }
         draggingLogo = false;
+        pendingLogoPress = false;
         recycleVelocityTracker();
         previousX = renderX = x;
         previousY = renderY = y;
@@ -1504,6 +1564,9 @@ public final class DvdBounceView extends View {
     }
 
     private void changeLogoColor() {
+        if (!autoColorsEnabled) {
+            return;
+        }
         int generatedColor = cieColorGenerator == null
                 ? Color.HSVToColor(new float[] {random.nextFloat() * 360f, 0.96f, 1f})
                 : cieColorGenerator.nextColor();
