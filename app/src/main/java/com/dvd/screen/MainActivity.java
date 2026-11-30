@@ -20,6 +20,9 @@ public final class MainActivity extends Activity {
     private static final String PREF_LOGO_SKIN = "logo_skin";
     private static final String PREF_BOUNCE_SCORE = "bounce_score";
     private static final String PREF_BOUNCE_SOUND_ENABLED = "bounce_sound_enabled";
+    private static final String PREF_INTERACTIVE_SCORE = "interactive_score";
+    private static final String PREF_INTERACTIVE_MODE_ENABLED = "interactive_mode_enabled";
+    private static final String PREF_TOUCH_COLOR_ENABLED = "touch_color_enabled";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -62,6 +65,20 @@ public final class MainActivity extends Activity {
         dvdView.setSoundEnabled(preferences.getBoolean(PREF_BOUNCE_SOUND_ENABLED, true));
         dvdView.setOnSoundEnabledChangedListener(enabled ->
                 preferences.edit().putBoolean(PREF_BOUNCE_SOUND_ENABLED, enabled).apply());
+        dvdView.setInteractiveScore(preferences.getInt(PREF_INTERACTIVE_SCORE, 0));
+        dvdView.setOnInteractiveScoreChangedListener(score ->
+                preferences.edit().putInt(PREF_INTERACTIVE_SCORE, score).apply());
+        dvdView.setInteractiveModeEnabled(
+                preferences.getBoolean(PREF_INTERACTIVE_MODE_ENABLED, false));
+        dvdView.setTouchColorEnabled(
+                preferences.getBoolean(PREF_TOUCH_COLOR_ENABLED, false));
+        dvdView.setOnInteractiveOptionChangedListener((option, enabled) -> {
+            if (option == DvdBounceView.INTERACTIVE_OPTION_MODE) {
+                preferences.edit().putBoolean(PREF_INTERACTIVE_MODE_ENABLED, enabled).apply();
+            } else if (option == DvdBounceView.INTERACTIVE_OPTION_TOUCH_COLOR) {
+                preferences.edit().putBoolean(PREF_TOUCH_COLOR_ENABLED, enabled).apply();
+            }
+        });
         dvdView.lockAnimation();
 
         setContentView(dvdView);

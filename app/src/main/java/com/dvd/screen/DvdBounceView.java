@@ -14,7 +14,9 @@ import android.media.AudioAttributes;
 import android.media.SoundPool;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import java.util.Random;
 
@@ -31,6 +33,17 @@ public final class DvdBounceView extends View {
         void onSoundEnabledChanged(boolean enabled);
     }
 
+    public interface OnInteractiveScoreChangedListener {
+        void onInteractiveScoreChanged(int score);
+    }
+
+    public interface OnInteractiveOptionChangedListener {
+        void onInteractiveOptionChanged(int option, boolean enabled);
+    }
+
+    public static final int INTERACTIVE_OPTION_MODE = 0;
+    public static final int INTERACTIVE_OPTION_TOUCH_COLOR = 1;
+
     public static final int SKIN_DVD_VIDEO = 0;
     public static final int SKIN_CLASSIC = 1;
     public static final int SKIN_DVD_VIDEO_ALT = 2;
@@ -42,6 +55,10 @@ public final class DvdBounceView extends View {
     private static final float ALT_ASPECT_RATIO = 263f / 145f;
     private static final float DISC_ASPECT_RATIO = 1f;
     private static final float SPEED_DP_PER_SECOND = 125f;
+    private static final float GRAVITY_DP_PER_SECOND_SQUARED = 2050f;
+    private static final float WALL_RESTITUTION = 0.82f;
+    private static final float FLOOR_RESTITUTION = 0.70f;
+    private static final float MAX_THROW_DP_PER_SECOND = 3600f;
     private static final double FIXED_STEP_SECONDS = 1.0 / 120.0;
     private static final double MAX_FRAME_DELTA_SECONDS = 1.0 / 30.0;
 
@@ -84,6 +101,7 @@ public final class DvdBounceView extends View {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
     private final RectF[] settingsOptionBounds = {
+            new RectF(), new RectF(), new RectF(),
             new RectF(), new RectF(), new RectF()
     };
 
@@ -110,12 +128,39 @@ public final class DvdBounceView extends View {
     private boolean settingsPanelOpen;
     private boolean variablesPanelOpen;
     private boolean scorePanelOpen;
+    private boolean interactiveScorePanelOpen;
     private boolean soundEnabled = true;
+    private boolean interactiveModeEnabled;
+    private boolean touchColorEnabled;
+    private boolean draggingLogo;
+    private boolean interactivePhysicsActive;
+    private boolean touchColorCandidate;
+    private boolean touchMoved;
+    private float dragOffsetX;
+    private float dragOffsetY;
+    private float pointerDownX;
+    private float pointerDownY;
+    private float lastDragX;
+    private float lastDragY;
+    private float lastDragDirectionX;
+    private float lastDragDirectionY;
+    private float dragPathDistance;
+    private float shakePeakSpeed;
+    private float shakePeakVelocityX;
+    private float shakePeakVelocityY;
+    private int shakeDirectionChanges;
+    private long lastDragEventTime;
+    private final int touchSlop;
+    private VelocityTracker velocityTracker;
+    private Cie1931ColorGenerator cieColorGenerator;
 
     private int score;
+    private int interactiveScore;
     private OnSkinSelectedListener skinSelectedListener;
     private OnScoreChangedListener scoreChangedListener;
     private OnSoundEnabledChangedListener soundEnabledChangedListener;
+    private OnInteractiveScoreChangedListener interactiveScoreChangedListener;
+    private OnInteractiveOptionChangedListener interactiveOptionChangedListener;
 
     private SoundPool bounceSoundPool;
     private int bounceSoundId;
@@ -132,6 +177,8 @@ public final class DvdBounceView extends View {
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setClickable(true);
         setFocusable(true);
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        cieColorGenerator = new Cie1931ColorGenerator(context);
 
         logoTextPaint.setColor(logoColor);
         logoTextPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -169,6 +216,62 @@ public final class DvdBounceView extends View {
 
     public boolean isSoundEnabled() {
         return soundEnabled;
+    }
+
+    public void setOnInteractiveScoreChangedListener(
+            OnInteractiveScoreChangedListener listener) {
+        interactiveScoreChangedListener = listener;
+    }
+
+    public void setInteractiveScore(int initialScore) {
+        interactiveScore = Math.max(0, initialScore);
+        invalidate();
+    }
+
+    public int getInteractiveScore() {
+        return interactiveScore;
+    }
+
+    public void setOnInteractiveOptionChangedListener(
+            OnInteractiveOptionChangedListener listener) {
+        interactiveOptionChangedListener = listener;
+    }
+
+    public void setInteractiveModeEnabled(boolean enabled) {
+        if (interactiveModeEnabled == enabled) {
+            return;
+        }
+        interactiveModeEnabled = enabled;
+        if (!enabled) {
+            draggingLogo = false;
+            interactivePhysicsActive = false;
+            recycleVelocityTracker();
+            float speed = SPEED_DP_PER_SECOND * getResources().getDisplayMetrics().density;
+            velocityX = velocityX < 0f ? -speed : speed;
+            velocityY = velocityY < 0f ? -speed : speed;
+            previousFrameNanos = 0L;
+            frameAccumulator = 0.0;
+        }
+        invalidate();
+    }
+
+    public boolean isInteractiveModeEnabled() {
+        return interactiveModeEnabled;
+    }
+
+    public void setTouchColorEnabled(boolean enabled) {
+        touchColorEnabled = enabled;
+        invalidate();
+    }
+
+    public boolean isTouchColorEnabled() {
+        return touchColorEnabled;
+    }
+
+    private void notifyInteractiveOptionChanged(int option, boolean enabled) {
+        if (interactiveOptionChangedListener != null) {
+            interactiveOptionChangedListener.onInteractiveOptionChanged(option, enabled);
+        }
     }
 
     private boolean isDiscSkin(int requestedSkin) {
@@ -269,7 +372,7 @@ public final class DvdBounceView extends View {
         );
 
         float panelWidth = Math.min(dp(440f), Math.max(dp(260f), width - dp(32f)));
-        float panelHeight = Math.min(dp(430f), Math.max(dp(230f), animationAreaHeight - dp(20f)));
+        float panelHeight = Math.min(dp(470f), Math.max(dp(230f), animationAreaHeight - dp(20f)));
         float panelLeft = (width - panelWidth) * 0.5f;
         float panelTop = Math.max(dp(10f), (animationAreaHeight - panelHeight) * 0.5f);
         panelBounds.set(panelLeft, panelTop, panelLeft + panelWidth, panelTop + panelHeight);
@@ -280,6 +383,10 @@ public final class DvdBounceView extends View {
         float availableRows = Math.max(dp(90f),
                 footerTop - rowTop - gap * (SKIN_COUNT - 1));
         float rowHeight = Math.min(dp(49f), availableRows / SKIN_COUNT);
+        float settingsAvailableRows = Math.max(dp(90f),
+                footerTop - rowTop - gap * (settingsOptionBounds.length - 1));
+        float settingsRowHeight = Math.min(dp(49f),
+                settingsAvailableRows / settingsOptionBounds.length);
 
         for (int i = 0; i < SKIN_COUNT; i++) {
             float top = rowTop + i * (rowHeight + gap);
@@ -288,10 +395,10 @@ public final class DvdBounceView extends View {
             optionBounds[i].set(left, top, right, top + rowHeight);
         }
         for (int i = 0; i < settingsOptionBounds.length; i++) {
-            float top = rowTop + i * (rowHeight + gap);
+            float top = rowTop + i * (settingsRowHeight + gap);
             float left = panelLeft + dp(16f);
             float right = panelBounds.right - dp(16f);
-            settingsOptionBounds[i].set(left, top, right, top + rowHeight);
+            settingsOptionBounds[i].set(left, top, right, top + settingsRowHeight);
         }
 
         float closeWidth = dp(100f);
@@ -372,11 +479,15 @@ public final class DvdBounceView extends View {
             initializePosition(getWidth(), (int) animationAreaHeight);
         }
         if (initialized) {
-            if (animationUnlocked) {
+            if (animationUnlocked && !draggingLogo) {
                 updateFromFrameClock();
             } else {
                 previousFrameNanos = 0L;
                 frameAccumulator = 0.0;
+                if (draggingLogo) {
+                    renderX = x;
+                    renderY = y;
+                }
             }
             drawDvdLogo(canvas);
         }
@@ -385,7 +496,9 @@ public final class DvdBounceView extends View {
         if (settingsPanelOpen) {
             drawSettingsPanel(canvas);
         } else if (scorePanelOpen) {
-            drawScorePanel(canvas);
+            drawScorePanel(canvas, false);
+        } else if (interactiveScorePanelOpen) {
+            drawScorePanel(canvas, true);
         } else if (variablesPanelOpen) {
             drawVariablesPanel(canvas);
         }
@@ -648,28 +761,20 @@ public final class DvdBounceView extends View {
 
         drawSettingsRow(canvas, 0, "Variáveis",
                 "Escolher a aparência da logo DVD", "›");
-        drawSettingsRow(canvas, 1, "Pontuação",
-                "Ver seus pontos por colisões", String.valueOf(score));
-        drawSettingsRow(canvas, 2, "Efeito sonoro",
-                soundEnabled ? "Som ativado nas colisões" : "Som desativado",
-                soundEnabled ? "ON" : "OFF");
+        drawSettingsRow(canvas, 1, "Pontuação padrão",
+                "Ver os pontos das colisões", String.valueOf(score));
+        drawSettingsRow(canvas, 2, "Pontuação interativa",
+                "Ver os pontos dos lançamentos e quiques", String.valueOf(interactiveScore));
+        drawSettingsRow(canvas, 3, "Efeito sonoro",
+                soundEnabled ? "Som ativado nas colisões" : "Som desativado", "");
+        drawSettingsRow(canvas, 4, "Modo interativo",
+                "Segure, arraste, chacoalhe e lance a logo", "");
+        drawSettingsRow(canvas, 5, "Cor ao tocar",
+                "Mudar a cor da logo quando tocar nela", "");
 
-        if (settingsOptionBounds[2].width() > 0f) {
-            RectF row = settingsOptionBounds[2];
-            float toggleWidth = dp(42f);
-            float toggleHeight = dp(22f);
-            float toggleRight = row.right - dp(13f);
-            float toggleLeft = toggleRight - toggleWidth;
-            float toggleTop = row.centerY() - toggleHeight * 0.5f;
-            uiPaint.setStyle(Paint.Style.FILL);
-            uiPaint.setColor(soundEnabled ? DVD_BLUE : Color.rgb(70, 82, 98));
-            canvas.drawRoundRect(toggleLeft, toggleTop, toggleRight,
-                    toggleTop + toggleHeight, toggleHeight * 0.5f, toggleHeight * 0.5f, uiPaint);
-            uiPaint.setColor(Color.WHITE);
-            float knobX = soundEnabled ? toggleRight - toggleHeight * 0.5f
-                    : toggleLeft + toggleHeight * 0.5f;
-            canvas.drawCircle(knobX, row.centerY(), dp(8f), uiPaint);
-        }
+        drawSettingsToggle(canvas, 3, soundEnabled);
+        drawSettingsToggle(canvas, 4, interactiveModeEnabled);
+        drawSettingsToggle(canvas, 5, touchColorEnabled);
 
         drawPanelClose(canvas);
     }
@@ -685,20 +790,38 @@ public final class DvdBounceView extends View {
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         uiPaint.setTextSize(dp(14f));
         uiPaint.setColor(Color.rgb(238, 242, 248));
-        canvas.drawText(title, row.left + dp(13f), row.centerY() - dp(2f), uiPaint);
+        float textOffset = Math.min(dp(7f), row.height() * 0.23f);
+        canvas.drawText(title, row.left + dp(13f), row.centerY() - textOffset, uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         uiPaint.setTextSize(dp(10f));
         uiPaint.setColor(Color.rgb(156, 169, 185));
-        canvas.drawText(description, row.left + dp(13f), row.centerY() + dp(14f), uiPaint);
+        canvas.drawText(description, row.left + dp(13f), row.centerY() + textOffset, uiPaint);
 
-        if (index != 2) {
+        if (index <= 2) {
             uiPaint.setTextAlign(Paint.Align.RIGHT);
             uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            uiPaint.setTextSize(index == 1 ? dp(14f) : dp(22f));
+            uiPaint.setTextSize(index == 0 ? dp(22f) : dp(14f));
             uiPaint.setColor(DVD_BLUE);
             canvas.drawText(trailingValue, row.right - dp(14f), row.centerY() + dp(5f), uiPaint);
         }
+    }
+
+    private void drawSettingsToggle(Canvas canvas, int index, boolean enabled) {
+        RectF row = settingsOptionBounds[index];
+        float toggleWidth = dp(42f);
+        float toggleHeight = dp(22f);
+        float toggleRight = row.right - dp(13f);
+        float toggleLeft = toggleRight - toggleWidth;
+        float toggleTop = row.centerY() - toggleHeight * 0.5f;
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(enabled ? DVD_BLUE : Color.rgb(70, 82, 98));
+        canvas.drawRoundRect(toggleLeft, toggleTop, toggleRight,
+                toggleTop + toggleHeight, toggleHeight * 0.5f, toggleHeight * 0.5f, uiPaint);
+        uiPaint.setColor(Color.WHITE);
+        float knobX = enabled ? toggleRight - toggleHeight * 0.5f
+                : toggleLeft + toggleHeight * 0.5f;
+        canvas.drawCircle(knobX, row.centerY(), dp(8f), uiPaint);
     }
 
     private void drawPanelBackground(Canvas canvas) {
@@ -727,7 +850,7 @@ public final class DvdBounceView extends View {
         canvas.drawText("FECHAR", closeBounds.centerX(), closeBaseline, uiPaint);
     }
 
-    private void drawScorePanel(Canvas canvas) {
+    private void drawScorePanel(Canvas canvas, boolean interactive) {
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setColor(Color.argb(190, 0, 0, 0));
         canvas.drawRect(0f, 0f, getWidth(), getHeight(), uiPaint);
@@ -745,21 +868,26 @@ public final class DvdBounceView extends View {
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         uiPaint.setTextSize(dp(18f));
         uiPaint.setColor(Color.WHITE);
-        canvas.drawText("PONTUAÇÃO", panelBounds.centerX(), panelBounds.top + dp(48f), uiPaint);
+        canvas.drawText(interactive ? "PONTUAÇÃO INTERATIVA" : "PONTUAÇÃO PADRÃO",
+                panelBounds.centerX(), panelBounds.top + dp(48f), uiPaint);
 
+        int displayedScore = interactive ? interactiveScore : score;
         uiPaint.setTextSize(dp(66f));
         uiPaint.setColor(DVD_BLUE);
         Paint.FontMetrics scoreMetrics = uiPaint.getFontMetrics();
         float scoreBaseline = panelBounds.centerY()
                 - (scoreMetrics.ascent + scoreMetrics.descent) * 0.5f;
-        canvas.drawText(String.valueOf(score), panelBounds.centerX(), scoreBaseline, uiPaint);
+        canvas.drawText(String.valueOf(displayedScore),
+                panelBounds.centerX(), scoreBaseline, uiPaint);
 
         uiPaint.setTextSize(dp(13f));
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         uiPaint.setColor(Color.rgb(166, 178, 194));
-        canvas.drawText(score == 1 ? "ponto" : "pontos",
+        canvas.drawText(displayedScore == 1 ? "ponto" : "pontos",
                 panelBounds.centerX(), scoreBaseline + dp(33f), uiPaint);
-        canvas.drawText("Cada colisão da logo com uma parede vale +1",
+        canvas.drawText(interactive
+                        ? "Lançar a logo e fazê-la quicar rende pontos"
+                        : "Cada colisão da logo com uma parede vale +1",
                 panelBounds.centerX(), panelBounds.bottom - dp(58f), uiPaint);
 
         uiPaint.setTextSize(dp(12f));
@@ -848,47 +976,116 @@ public final class DvdBounceView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (event.getAction() == MotionEvent.ACTION_DOWN) {
-            return true;
-        }
-        if (event.getAction() != MotionEvent.ACTION_UP) {
+        updateControlGeometry();
+        int action = event.getActionMasked();
+        float touchX = event.getX();
+        float touchY = event.getY();
+
+        if (action == MotionEvent.ACTION_DOWN) {
+            pointerDownX = touchX;
+            pointerDownY = touchY;
+            touchMoved = false;
+            touchColorCandidate = false;
+
+            if (settingsPanelOpen || scorePanelOpen || interactiveScorePanelOpen
+                    || variablesPanelOpen || settingsButtonBounds.contains(touchX, touchY)) {
+                return true;
+            }
+
+            if (isInsideLogo(touchX, touchY)) {
+                touchColorCandidate = touchColorEnabled;
+                if (interactiveModeEnabled) {
+                    beginLogoDrag(event);
+                }
+            }
             return true;
         }
 
-        updateControlGeometry();
-        float touchX = event.getX();
-        float touchY = event.getY();
+        if (draggingLogo && velocityTracker != null) {
+            velocityTracker.addMovement(event);
+        }
+
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (draggingLogo) {
+                moveDraggedLogo(touchX, touchY, event.getEventTime());
+            } else if (touchColorCandidate
+                    && distance(touchX, touchY, pointerDownX, pointerDownY) > touchSlop) {
+                touchMoved = true;
+            }
+            return true;
+        }
+
+        if (action == MotionEvent.ACTION_CANCEL) {
+            if (draggingLogo) {
+                finishLogoDrag(false);
+            }
+            touchColorCandidate = false;
+            touchMoved = false;
+            return true;
+        }
+
+        if (action != MotionEvent.ACTION_UP) {
+            return true;
+        }
+
+        if (draggingLogo) {
+            moveDraggedLogo(touchX, touchY, event.getEventTime());
+            finishLogoDrag(true);
+            if (touchColorCandidate
+                    && distance(touchX, touchY, pointerDownX, pointerDownY) <= touchSlop) {
+                changeLogoColor();
+            }
+            touchColorCandidate = false;
+            performClick();
+            return true;
+        }
+
+        if (touchColorCandidate
+                && distance(touchX, touchY, pointerDownX, pointerDownY) <= touchSlop) {
+            changeLogoColor();
+            touchColorCandidate = false;
+            performClick();
+            return true;
+        }
+        touchColorCandidate = false;
 
         if (settingsPanelOpen) {
             if (closeBounds.contains(touchX, touchY)
                     || !panelBounds.contains(touchX, touchY)) {
                 settingsPanelOpen = false;
-                invalidate();
-                performClick();
-                return true;
-            }
-
-            if (settingsOptionBounds[0].contains(touchX, touchY)) {
+            } else if (settingsOptionBounds[0].contains(touchX, touchY)) {
                 settingsPanelOpen = false;
                 variablesPanelOpen = true;
             } else if (settingsOptionBounds[1].contains(touchX, touchY)) {
                 settingsPanelOpen = false;
                 scorePanelOpen = true;
             } else if (settingsOptionBounds[2].contains(touchX, touchY)) {
+                settingsPanelOpen = false;
+                interactiveScorePanelOpen = true;
+            } else if (settingsOptionBounds[3].contains(touchX, touchY)) {
                 soundEnabled = !soundEnabled;
                 if (soundEnabledChangedListener != null) {
                     soundEnabledChangedListener.onSoundEnabledChanged(soundEnabled);
                 }
+            } else if (settingsOptionBounds[4].contains(touchX, touchY)) {
+                setInteractiveModeEnabled(!interactiveModeEnabled);
+                notifyInteractiveOptionChanged(
+                        INTERACTIVE_OPTION_MODE, interactiveModeEnabled);
+            } else if (settingsOptionBounds[5].contains(touchX, touchY)) {
+                touchColorEnabled = !touchColorEnabled;
+                notifyInteractiveOptionChanged(
+                        INTERACTIVE_OPTION_TOUCH_COLOR, touchColorEnabled);
             }
             invalidate();
             performClick();
             return true;
         }
 
-        if (scorePanelOpen) {
+        if (scorePanelOpen || interactiveScorePanelOpen) {
             if (closeBounds.contains(touchX, touchY)
                     || !panelBounds.contains(touchX, touchY)) {
                 scorePanelOpen = false;
+                interactiveScorePanelOpen = false;
                 invalidate();
                 performClick();
             }
@@ -926,6 +1123,141 @@ public final class DvdBounceView extends View {
             return true;
         }
         return true;
+    }
+
+    private boolean isInsideLogo(float touchX, float touchY) {
+        return touchX >= x && touchX <= x + logoWidth
+                && touchY >= y && touchY <= y + logoHeight;
+    }
+
+    private void beginLogoDrag(MotionEvent event) {
+        draggingLogo = true;
+        interactivePhysicsActive = false;
+        dragOffsetX = event.getX() - x;
+        dragOffsetY = event.getY() - y;
+        lastDragX = event.getX();
+        lastDragY = event.getY();
+        lastDragEventTime = event.getEventTime();
+        lastDragDirectionX = 0f;
+        lastDragDirectionY = 0f;
+        dragPathDistance = 0f;
+        shakePeakSpeed = 0f;
+        shakePeakVelocityX = 0f;
+        shakePeakVelocityY = 0f;
+        shakeDirectionChanges = 0;
+        velocityX = 0f;
+        velocityY = 0f;
+        previousFrameNanos = 0L;
+        frameAccumulator = 0.0;
+        velocityTracker = VelocityTracker.obtain();
+        velocityTracker.addMovement(event);
+        previousX = renderX = x;
+        previousY = renderY = y;
+        invalidate();
+    }
+
+    private void moveDraggedLogo(float touchX, float touchY, long eventTime) {
+        float deltaX = touchX - lastDragX;
+        float deltaY = touchY - lastDragY;
+        float moveLength = (float) Math.hypot(deltaX, deltaY);
+
+        if (moveLength > dp(2f)) {
+            touchMoved = true;
+            dragPathDistance += moveLength;
+            float directionX = deltaX / moveLength;
+            float directionY = deltaY / moveLength;
+            if (lastDragDirectionX != 0f || lastDragDirectionY != 0f) {
+                float directionDot = directionX * lastDragDirectionX
+                        + directionY * lastDragDirectionY;
+                if (directionDot < -0.35f) {
+                    shakeDirectionChanges++;
+                }
+            }
+            lastDragDirectionX = directionX;
+            lastDragDirectionY = directionY;
+
+            long elapsedMillis = Math.max(1L, eventTime - lastDragEventTime);
+            float seconds = elapsedMillis / 1000f;
+            float sampleVelocityX = deltaX / seconds;
+            float sampleVelocityY = deltaY / seconds;
+            float sampleSpeed = (float) Math.hypot(sampleVelocityX, sampleVelocityY);
+            if (sampleSpeed > shakePeakSpeed) {
+                shakePeakSpeed = sampleSpeed;
+                shakePeakVelocityX = sampleVelocityX;
+                shakePeakVelocityY = sampleVelocityY;
+            }
+        }
+
+        x = clamp(touchX - dragOffsetX, 0f, Math.max(0f, getWidth() - logoWidth));
+        y = clamp(touchY - dragOffsetY, animationAreaTop,
+                Math.max(animationAreaTop, animationAreaHeight - logoHeight));
+        previousX = renderX = x;
+        previousY = renderY = y;
+        lastDragX = touchX;
+        lastDragY = touchY;
+        lastDragEventTime = eventTime;
+        invalidate();
+    }
+
+    private void finishLogoDrag(boolean launch) {
+        float releaseVelocityX = 0f;
+        float releaseVelocityY = 0f;
+        if (velocityTracker != null && launch) {
+            velocityTracker.computeCurrentVelocity(
+                    1000, dp(MAX_THROW_DP_PER_SECOND));
+            releaseVelocityX = velocityTracker.getXVelocity();
+            releaseVelocityY = velocityTracker.getYVelocity();
+        }
+
+        float currentSpeed = (float) Math.hypot(
+                releaseVelocityX, releaseVelocityY);
+        boolean shookHard = shakeDirectionChanges >= 2
+                && dragPathDistance >= logoWidth * 1.15f
+                && shakePeakSpeed >= dp(260f);
+        if (shookHard && currentSpeed < shakePeakSpeed * 0.58f) {
+            releaseVelocityX = shakePeakVelocityX * 0.88f;
+            releaseVelocityY = shakePeakVelocityY * 0.88f;
+            currentSpeed = (float) Math.hypot(
+                    releaseVelocityX, releaseVelocityY);
+        }
+
+        float maxSpeed = dp(MAX_THROW_DP_PER_SECOND);
+        if (currentSpeed > maxSpeed && currentSpeed > 0f) {
+            float scale = maxSpeed / currentSpeed;
+            releaseVelocityX *= scale;
+            releaseVelocityY *= scale;
+        }
+
+        interactivePhysicsActive = launch;
+        velocityX = releaseVelocityX;
+        velocityY = releaseVelocityY;
+        if (launch && touchMoved) {
+            increaseInteractiveScore();
+        }
+        if (!launch) {
+            float speed = SPEED_DP_PER_SECOND
+                    * getResources().getDisplayMetrics().density;
+            velocityX = velocityX < 0f ? -speed : speed;
+            velocityY = velocityY < 0f ? -speed : speed;
+        }
+        draggingLogo = false;
+        recycleVelocityTracker();
+        previousX = renderX = x;
+        previousY = renderY = y;
+        previousFrameNanos = 0L;
+        frameAccumulator = 0.0;
+        invalidate();
+    }
+
+    private void recycleVelocityTracker() {
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
+    }
+
+    private static float distance(float x1, float y1, float x2, float y2) {
+        return (float) Math.hypot(x1 - x2, y1 - y2);
     }
 
     @Override
@@ -972,6 +1304,10 @@ public final class DvdBounceView extends View {
     }
 
     private void updatePosition(float deltaSeconds) {
+        if (interactiveModeEnabled && interactivePhysicsActive && !draggingLogo) {
+            updateInteractivePosition(deltaSeconds);
+            return;
+        }
         float maxX = Math.max(0f, getWidth() - logoWidth);
         float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
         float nextX = x + velocityX * deltaSeconds;
@@ -1020,12 +1356,92 @@ public final class DvdBounceView extends View {
         }
     }
 
+    private void updateInteractivePosition(float deltaSeconds) {
+        float maxX = Math.max(0f, getWidth() - logoWidth);
+        float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
+        float floorSpeedThreshold = dp(72f);
+        boolean grounded = y >= maxY - dp(0.5f)
+                && Math.abs(velocityY) < floorSpeedThreshold;
+
+        if (grounded) {
+            y = maxY;
+            velocityY = 0f;
+            velocityX *= (float) Math.pow(0.12, deltaSeconds);
+            if (Math.abs(velocityX) < dp(9f)) {
+                velocityX = 0f;
+            }
+            if (velocityX == 0f) {
+                previousX = x;
+                previousY = y;
+                renderX = x;
+                renderY = y;
+                return;
+            }
+        } else {
+            velocityY += dp(GRAVITY_DP_PER_SECOND_SQUARED) * deltaSeconds;
+        }
+
+        x += velocityX * deltaSeconds;
+        y += velocityY * deltaSeconds;
+        boolean collided = false;
+
+        if (maxX > 0f && x <= 0f && velocityX < 0f) {
+            x = 0f;
+            velocityX = Math.abs(velocityX) * WALL_RESTITUTION;
+            collided = true;
+        } else if (maxX > 0f && x >= maxX && velocityX > 0f) {
+            x = maxX;
+            velocityX = -Math.abs(velocityX) * WALL_RESTITUTION;
+            collided = true;
+        }
+        x = clamp(x, 0f, maxX);
+
+        if (y <= animationAreaTop && velocityY < 0f) {
+            y = animationAreaTop;
+            velocityY = Math.abs(velocityY) * WALL_RESTITUTION;
+            collided = true;
+        } else if (y >= maxY && velocityY > 0f) {
+            y = maxY;
+            if (Math.abs(velocityY) >= floorSpeedThreshold) {
+                velocityY = -Math.abs(velocityY) * FLOOR_RESTITUTION;
+            } else {
+                velocityY = 0f;
+            }
+            velocityX *= 0.94f;
+            if (Math.abs(velocityX) < dp(9f)) {
+                velocityX = 0f;
+            }
+            collided = true;
+        }
+        y = clamp(y, animationAreaTop, maxY);
+
+        if (collided) {
+            changeLogoColor();
+            increaseScore();
+            increaseInteractiveScore();
+            playBounceSound();
+        }
+
+        previousX = x;
+        previousY = y;
+    }
+
     private void increaseScore() {
         if (score < Integer.MAX_VALUE) {
             score++;
         }
         if (scoreChangedListener != null) {
             scoreChangedListener.onScoreChanged(score);
+        }
+        invalidate();
+    }
+
+    private void increaseInteractiveScore() {
+        if (interactiveScore < Integer.MAX_VALUE) {
+            interactiveScore++;
+        }
+        if (interactiveScoreChangedListener != null) {
+            interactiveScoreChangedListener.onInteractiveScoreChanged(interactiveScore);
         }
         invalidate();
     }
@@ -1086,14 +1502,24 @@ public final class DvdBounceView extends View {
     }
 
     private void changeLogoColor() {
-        float hue;
-        do {
-            hue = random.nextFloat() * 360f;
-        } while (lastLogoHue >= 0f && hueDistance(hue, lastLogoHue) < 55f);
+        int generatedColor = cieColorGenerator == null
+                ? Color.HSVToColor(new float[] {random.nextFloat() * 360f, 0.96f, 1f})
+                : cieColorGenerator.nextColor();
+        float[] hsv = new float[3];
+        Color.colorToHSV(generatedColor, hsv);
+        float hue = hsv[0];
+        int attempts = 0;
+        while (lastLogoHue >= 0f && hueDistance(hue, lastLogoHue) < 38f
+                && attempts++ < 5) {
+            generatedColor = cieColorGenerator == null
+                    ? Color.HSVToColor(new float[] {random.nextFloat() * 360f, 0.96f, 1f})
+                    : cieColorGenerator.nextColor();
+            Color.colorToHSV(generatedColor, hsv);
+            hue = hsv[0];
+        }
 
         lastLogoHue = hue;
-        float[] hsv = new float[] {hue, 0.96f, 1f};
-        logoColor = Color.HSVToColor(hsv);
+        logoColor = generatedColor;
         if (logo != null) {
             logo.setTint(logoColor);
         }
