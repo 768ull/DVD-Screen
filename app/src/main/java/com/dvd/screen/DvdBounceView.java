@@ -7,6 +7,11 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.media.ToneGenerator;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
@@ -16,6 +21,10 @@ import java.util.Random;
 public final class DvdBounceView extends View {
     public interface OnSkinSelectedListener {
         void onSkinSelected(int skin);
+    }
+
+    public interface OnScoreChangedListener {
+        void onScoreChanged(int score);
     }
 
     public static final int SKIN_DVD_VIDEO = 0;
@@ -49,6 +58,7 @@ public final class DvdBounceView extends View {
     private final Paint logoTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint uiPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF variablesButtonBounds = new RectF();
+    private final RectF scoreButtonBounds = new RectF();
     private final RectF panelBounds = new RectF();
     private final RectF closeBounds = new RectF();
     private final RectF[] optionBounds = {
@@ -72,8 +82,14 @@ public final class DvdBounceView extends View {
     private boolean initialized;
     private boolean animationUnlocked;
     private boolean variablesPanelOpen;
+    private boolean scorePanelOpen;
 
+    private int score;
     private OnSkinSelectedListener skinSelectedListener;
+    private OnScoreChangedListener scoreChangedListener;
+
+    private AudioTrack bounceAudioTrack;
+    private ToneGenerator fallbackToneGenerator;
 
     public DvdBounceView(Context context) {
         this(context, null);
@@ -91,10 +107,24 @@ public final class DvdBounceView extends View {
         logoTextPaint.setTextAlign(Paint.Align.CENTER);
 
         loadSkinDrawable();
+        initializeBounceSound();
     }
 
     public void setOnSkinSelectedListener(OnSkinSelectedListener listener) {
         skinSelectedListener = listener;
+    }
+
+    public void setOnScoreChangedListener(OnScoreChangedListener listener) {
+        scoreChangedListener = listener;
+    }
+
+    public void setScore(int initialScore) {
+        score = Math.max(0, initialScore);
+        invalidate();
+    }
+
+    public int getScore() {
+        return score;
     }
 
     private int drawableForSkin(int requestedSkin) {
@@ -174,6 +204,13 @@ public final class DvdBounceView extends View {
                 buttonLeft,
                 buttonTop,
                 buttonLeft + buttonDiameter,
+                buttonTop + buttonDiameter
+        );
+        float scoreButtonRight = buttonLeft - dp(9f);
+        scoreButtonBounds.set(
+                scoreButtonRight - buttonDiameter,
+                buttonTop,
+                scoreButtonRight,
                 buttonTop + buttonDiameter
         );
 
@@ -283,8 +320,11 @@ public final class DvdBounceView extends View {
             drawDvdLogo(canvas);
         }
 
+        drawScoreButton(canvas);
         drawVariablesButton(canvas);
-        if (variablesPanelOpen) {
+        if (scorePanelOpen) {
+            drawScorePanel(canvas);
+        } else if (variablesPanelOpen) {
             drawVariablesPanel(canvas);
         }
 
@@ -311,10 +351,10 @@ public final class DvdBounceView extends View {
         }
     }
 
-    private void drawVariablesButton(Canvas canvas) {
-        float radius = variablesButtonBounds.width() * 0.5f;
-        float centerX = variablesButtonBounds.centerX();
-        float centerY = variablesButtonBounds.centerY();
+    private void drawLetterButton(Canvas canvas, RectF bounds, String letter) {
+        float radius = bounds.width() * 0.5f;
+        float centerX = bounds.centerX();
+        float centerY = bounds.centerY();
 
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setColor(BUTTON_COLOR);
@@ -332,7 +372,59 @@ public final class DvdBounceView extends View {
         uiPaint.setColor(DVD_BLUE);
         Paint.FontMetrics metrics = uiPaint.getFontMetrics();
         float textBaseline = centerY - (metrics.ascent + metrics.descent) * 0.5f;
-        canvas.drawText("V", centerX, textBaseline, uiPaint);
+        canvas.drawText(letter, centerX, textBaseline, uiPaint);
+    }
+
+    private void drawScoreButton(Canvas canvas) {
+        drawLetterButton(canvas, scoreButtonBounds, "P");
+    }
+
+    private void drawVariablesButton(Canvas canvas) {
+        drawLetterButton(canvas, variablesButtonBounds, "V");
+    }
+
+    private void drawScorePanel(Canvas canvas) {
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(Color.argb(190, 0, 0, 0));
+        canvas.drawRect(0f, 0f, getWidth(), getHeight(), uiPaint);
+
+        uiPaint.setColor(PANEL_COLOR);
+        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(dp(1.2f));
+        uiPaint.setColor(Color.rgb(38, 69, 100));
+        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(18f));
+        uiPaint.setColor(Color.WHITE);
+        canvas.drawText("PONTUAÇÃO", panelBounds.centerX(), panelBounds.top + dp(48f), uiPaint);
+
+        uiPaint.setTextSize(dp(66f));
+        uiPaint.setColor(DVD_BLUE);
+        Paint.FontMetrics scoreMetrics = uiPaint.getFontMetrics();
+        float scoreBaseline = panelBounds.centerY()
+                - (scoreMetrics.ascent + scoreMetrics.descent) * 0.5f;
+        canvas.drawText(String.valueOf(score), panelBounds.centerX(), scoreBaseline, uiPaint);
+
+        uiPaint.setTextSize(dp(13f));
+        uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        uiPaint.setColor(Color.rgb(166, 178, 194));
+        canvas.drawText(score == 1 ? "ponto" : "pontos",
+                panelBounds.centerX(), scoreBaseline + dp(33f), uiPaint);
+        canvas.drawText("Cada colisão da logo com uma parede vale +1",
+                panelBounds.centerX(), panelBounds.bottom - dp(58f), uiPaint);
+
+        uiPaint.setTextSize(dp(12f));
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setColor(DVD_BLUE);
+        Paint.FontMetrics closeMetrics = uiPaint.getFontMetrics();
+        float closeBaseline = closeBounds.centerY()
+                - (closeMetrics.ascent + closeMetrics.descent) * 0.5f;
+        canvas.drawText("FECHAR", closeBounds.centerX(), closeBaseline, uiPaint);
     }
 
     private void drawVariablesPanel(Canvas canvas) {
@@ -423,6 +515,16 @@ public final class DvdBounceView extends View {
         float touchX = event.getX();
         float touchY = event.getY();
 
+        if (scorePanelOpen) {
+            if (closeBounds.contains(touchX, touchY)
+                    || !panelBounds.contains(touchX, touchY)) {
+                scorePanelOpen = false;
+                invalidate();
+                performClick();
+            }
+            return true;
+        }
+
         if (variablesPanelOpen) {
             if (closeBounds.contains(touchX, touchY)
                     || !panelBounds.contains(touchX, touchY)) {
@@ -447,6 +549,12 @@ public final class DvdBounceView extends View {
             return true;
         }
 
+        if (scoreButtonBounds.contains(touchX, touchY)) {
+            scorePanelOpen = true;
+            invalidate();
+            performClick();
+            return true;
+        }
         if (variablesButtonBounds.contains(touchX, touchY)) {
             variablesPanelOpen = true;
             invalidate();
@@ -520,7 +628,126 @@ public final class DvdBounceView extends View {
 
         if (bounced) {
             changeLogoColor();
+            increaseScore();
+            playBounceSound();
         }
+    }
+
+    private void increaseScore() {
+        if (score < Integer.MAX_VALUE) {
+            score++;
+        }
+        if (scoreChangedListener != null) {
+            scoreChangedListener.onScoreChanged(score);
+        }
+        invalidate();
+    }
+
+    private void initializeBounceSound() {
+        final int sampleRate = 22050;
+        final float durationSeconds = 0.17f;
+        final int sampleCount = (int) (sampleRate * durationSeconds);
+        short[] samples = new short[sampleCount];
+
+        // Original synthesized "boing" impact: a descending, rounded arcade tone.
+        for (int i = 0; i < sampleCount; i++) {
+            float t = i / (float) sampleRate;
+            float phase = (float) (2.0 * Math.PI * (560.0 * t - 230.0 * t * t));
+            float envelope = (float) Math.exp(-t * 18.0) * Math.min(1f, t / 0.003f);
+            float fundamental = (float) Math.sin(phase);
+            float harmonic = 0.25f * (float) Math.sin(phase * 2.0 + 0.2);
+            float lowResonance = 0.16f * (float) Math.sin(2.0 * Math.PI * 115.0 * t)
+                    * (float) Math.exp(-t * 13.0);
+            float sample = (0.58f * (fundamental + harmonic) * envelope) + lowResonance;
+            sample = Math.max(-0.95f, Math.min(0.95f, sample));
+            samples[i] = (short) (sample * 32767f);
+        }
+
+        try {
+            AudioAttributes attributes = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            AudioFormat format = new AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build();
+            AudioTrack track = new AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(samples.length * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build();
+            int written = track.write(samples, 0, samples.length, AudioTrack.WRITE_BLOCKING);
+            if (written == samples.length) {
+                track.setVolume(0.78f);
+                bounceAudioTrack = track;
+                return;
+            }
+            track.release();
+        } catch (RuntimeException ignored) {
+            if (bounceAudioTrack != null) {
+                bounceAudioTrack.release();
+                bounceAudioTrack = null;
+            }
+        }
+
+        try {
+            fallbackToneGenerator = new ToneGenerator(AudioManager.STREAM_MUSIC, 60);
+        } catch (RuntimeException ignored) {
+            fallbackToneGenerator = null;
+        }
+    }
+
+    private void playBounceSound() {
+        if (bounceAudioTrack != null) {
+            try {
+                if (bounceAudioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
+                    bounceAudioTrack.stop();
+                }
+                bounceAudioTrack.reloadStaticData();
+                bounceAudioTrack.play();
+                return;
+            } catch (RuntimeException ignored) {
+                // Use the system tone fallback if static PCM playback is unavailable.
+            }
+        }
+        if (fallbackToneGenerator != null) {
+            fallbackToneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP2, 115);
+        }
+    }
+
+    private void releaseBounceSound() {
+        if (bounceAudioTrack != null) {
+            try {
+                if (bounceAudioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
+                    bounceAudioTrack.stop();
+                }
+            } catch (RuntimeException ignored) {
+                // The track may already be stopped by Android.
+            }
+            bounceAudioTrack.release();
+            bounceAudioTrack = null;
+        }
+        if (fallbackToneGenerator != null) {
+            fallbackToneGenerator.release();
+            fallbackToneGenerator = null;
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (bounceAudioTrack == null && fallbackToneGenerator == null) {
+            initializeBounceSound();
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        releaseBounceSound();
+        super.onDetachedFromWindow();
     }
 
     private void changeLogoColor() {

@@ -18,6 +18,7 @@ public final class MainActivity extends Activity {
     private static final int REQUIRED_STABLE_FRAMES = 8;
     private static final String PREFS_NAME = "dvd_screen_settings";
     private static final String PREF_LOGO_SKIN = "logo_skin";
+    private static final String PREF_BOUNCE_SCORE = "bounce_score";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -54,6 +55,9 @@ public final class MainActivity extends Activity {
                 PREF_LOGO_SKIN, DvdBounceView.SKIN_DVD_VIDEO));
         dvdView.setOnSkinSelectedListener(skin ->
                 preferences.edit().putInt(PREF_LOGO_SKIN, skin).apply());
+        dvdView.setScore(preferences.getInt(PREF_BOUNCE_SCORE, 0));
+        dvdView.setOnScoreChangedListener(score ->
+                preferences.edit().putInt(PREF_BOUNCE_SCORE, score).apply());
         dvdView.lockAnimation();
 
         setContentView(dvdView);
