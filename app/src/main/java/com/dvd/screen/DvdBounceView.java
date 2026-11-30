@@ -580,40 +580,42 @@ public final class DvdBounceView extends View {
                 buttonTop + buttonDiameter
         );
 
-        // Use almost the full landscape viewport instead of a narrow, fixed-size dialog.
-        float panelWidth = Math.min(dp(680f), Math.max(dp(250f), width - dp(24f)));
-        float panelHeight = Math.max(dp(170f),
-                Math.min(dp(620f), animationAreaHeight - dp(16f)));
+        // Keep every settings screen inside a compact, centered card. The logo
+        // remains visible around it instead of being hidden by a near-fullscreen sheet.
+        float panelWidth = Math.min(dp(520f), Math.max(dp(210f), width * 0.76f));
+        float panelHeight = Math.min(dp(500f),
+                Math.max(dp(118f), animationAreaHeight * 0.80f));
+        panelWidth = Math.min(panelWidth, Math.max(dp(1f), width - dp(24f)));
+        panelHeight = Math.min(panelHeight, Math.max(dp(1f), height - dp(16f)));
         float panelLeft = (width - panelWidth) * 0.5f;
-        float panelTop = Math.max(dp(8f), (animationAreaHeight - panelHeight) * 0.5f);
+        float panelTop = (animationAreaHeight - panelHeight) * 0.5f;
         panelBounds.set(panelLeft, panelTop, panelLeft + panelWidth, panelTop + panelHeight);
 
-        float contentTop = panelTop + dp(68f);
-        float contentBottom = panelBounds.bottom - dp(50f);
+        float contentTop = panelTop + dp(44f);
+        float contentBottom = panelBounds.bottom - dp(26f);
 
         updateMiniGameGeometry(width, height);
 
-        // The nine skins are shown as a two-column catalogue; the final HD
-        // option spans the width so its longer name remains easy to read.
-        layoutTwoColumnGrid(optionBounds, contentTop, contentBottom, 5);
+        // Nine appearance options fit in a compact three-column grid.
+        layoutThreeColumnGrid(optionBounds, contentTop, contentBottom);
         layoutSettingsDashboard(settingsOptionBounds, contentTop, contentBottom);
         layoutTwoColumnGrid(interactiveOptionBounds, contentTop, contentBottom, 3);
-        layoutSettingsRows(moduleOptionBounds, contentTop, dp(6f), contentBottom);
+        layoutSettingsRows(moduleOptionBounds, contentTop, dp(5f), contentBottom);
 
-        float closeWidth = dp(100f);
-        float closeHeight = dp(34f);
+        float closeWidth = dp(82f);
+        float closeHeight = dp(24f);
         closeBounds.set(
-                panelBounds.right - closeWidth - dp(16f),
-                panelBounds.bottom - closeHeight - dp(10f),
-                panelBounds.right - dp(16f),
-                panelBounds.bottom - dp(10f)
+                panelBounds.right - closeWidth - dp(10f),
+                panelBounds.bottom - closeHeight - dp(3f),
+                panelBounds.right - dp(10f),
+                panelBounds.bottom - dp(3f)
         );
     }
 
     private void updateMiniGameGeometry(float width, float height) {
-        // Mini games use a floating card instead of occupying almost the whole screen.
-        float panelWidth = Math.min(dp(640f), Math.max(dp(180f), width * 0.80f));
-        float panelHeight = Math.min(dp(420f), Math.max(dp(80f), height * 0.80f));
+        // Mini games stay in a smaller floating card, leaving the DVD animation visible.
+        float panelWidth = Math.min(dp(480f), Math.max(dp(190f), width * 0.68f));
+        float panelHeight = Math.min(dp(320f), Math.max(dp(94f), height * 0.72f));
         panelWidth = Math.min(panelWidth, Math.max(dp(1f), width - dp(20f)));
         panelHeight = Math.min(panelHeight, Math.max(dp(1f), height - dp(16f)));
         float panelLeft = (width - panelWidth) * 0.5f;
@@ -743,12 +745,12 @@ public final class DvdBounceView extends View {
     }
 
     private void layoutSettingsDashboard(RectF[] rows, float top, float bottom) {
-        float horizontalGap = dp(10f);
-        float verticalGap = dp(8f);
-        float left = panelBounds.left + dp(16f);
-        float right = panelBounds.right - dp(16f);
+        float horizontalGap = dp(6f);
+        float verticalGap = dp(5f);
+        float left = panelBounds.left + dp(10f);
+        float right = panelBounds.right - dp(10f);
         float columnWidth = (right - left - horizontalGap) * 0.5f;
-        float rowHeight = Math.max(dp(22f), (bottom - top - verticalGap * 2f) / 3f);
+        float rowHeight = Math.max(dp(18f), (bottom - top - verticalGap * 2f) / 3f);
 
         for (int i = 0; i < rows.length; i++) {
             int row = i / 2;
@@ -764,12 +766,12 @@ public final class DvdBounceView extends View {
     }
 
     private void layoutTwoColumnGrid(RectF[] rows, float top, float bottom, int rowCount) {
-        float horizontalGap = dp(9f);
-        float verticalGap = dp(6f);
-        float left = panelBounds.left + dp(16f);
-        float right = panelBounds.right - dp(16f);
+        float horizontalGap = dp(6f);
+        float verticalGap = dp(5f);
+        float left = panelBounds.left + dp(10f);
+        float right = panelBounds.right - dp(10f);
         float columnWidth = (right - left - horizontalGap) * 0.5f;
-        float rowHeight = Math.max(dp(20f),
+        float rowHeight = Math.max(dp(18f),
                 (bottom - top - verticalGap * (rowCount - 1)) / rowCount);
 
         for (int i = 0; i < rows.length; i++) {
@@ -782,6 +784,22 @@ public final class DvdBounceView extends View {
                 float cardLeft = left + column * (columnWidth + horizontalGap);
                 rows[i].set(cardLeft, rowTop, cardLeft + columnWidth, rowTop + rowHeight);
             }
+        }
+    }
+
+    private void layoutThreeColumnGrid(RectF[] rows, float top, float bottom) {
+        float horizontalGap = dp(6f);
+        float verticalGap = dp(5f);
+        float left = panelBounds.left + dp(10f);
+        float right = panelBounds.right - dp(10f);
+        float columnWidth = (right - left - horizontalGap * 2f) / 3f;
+        float rowHeight = Math.max(dp(18f), (bottom - top - verticalGap * 2f) / 3f);
+        for (int i = 0; i < rows.length; i++) {
+            int row = i / 3;
+            int column = i % 3;
+            float cardLeft = left + column * (columnWidth + horizontalGap);
+            float cardTop = top + row * (rowHeight + verticalGap);
+            rows[i].set(cardLeft, cardTop, cardLeft + columnWidth, cardTop + rowHeight);
         }
     }
 
@@ -1387,14 +1405,14 @@ public final class DvdBounceView extends View {
 
     private void drawMiniGamePanelBackground(Canvas canvas) {
         uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setColor(Color.argb(118, 0, 0, 0));
+        uiPaint.setColor(Color.argb(78, 0, 0, 0));
         canvas.drawRect(0f, 0f, getWidth(), getHeight(), uiPaint);
         uiPaint.setColor(PANEL_COLOR);
-        canvas.drawRoundRect(miniGamePanelBounds, dp(15f), dp(15f), uiPaint);
+        canvas.drawRoundRect(miniGamePanelBounds, dp(12f), dp(12f), uiPaint);
         uiPaint.setStyle(Paint.Style.STROKE);
         uiPaint.setStrokeWidth(dp(1.2f));
         uiPaint.setColor(Color.rgb(38, 69, 100));
-        canvas.drawRoundRect(miniGamePanelBounds, dp(15f), dp(15f), uiPaint);
+        canvas.drawRoundRect(miniGamePanelBounds, dp(12f), dp(12f), uiPaint);
     }
 
     private void drawMiniGameMenu(Canvas canvas) {
@@ -1891,27 +1909,23 @@ public final class DvdBounceView extends View {
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(20f));
+        uiPaint.setTextSize(dp(14f));
         uiPaint.setColor(Color.WHITE);
         canvas.drawText("Configurações",
-                panelBounds.left + dp(20f), panelBounds.top + dp(34f), uiPaint);
+                panelBounds.left + dp(12f), panelBounds.top + dp(28f), uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(12f));
+        uiPaint.setTextSize(dp(8f));
         uiPaint.setColor(Color.rgb(166, 178, 194));
-        canvas.drawText("Cinco recursos organizados em cartões",
-                panelBounds.left + dp(20f), panelBounds.top + dp(56f), uiPaint);
+        canvas.drawText("Ajustes do DVD Screen",
+                panelBounds.left + dp(12f), panelBounds.top + dp(40f), uiPaint);
 
-        drawSettingsRow(canvas, 0, "Módulos",
-                "Escolher Padrão, MiSTer DVD ou DVD Engine", "›");
-        drawSettingsRow(canvas, 1, "Variáveis",
-                "Escolher a aparência da logo DVD", "›");
-        drawSettingsRow(canvas, 2, "Pontuação padrão",
-                "Ver os pontos das colisões", String.valueOf(score));
+        drawSettingsRow(canvas, 0, "Módulos", "Escolher motor de animação", "›");
+        drawSettingsRow(canvas, 1, "Variáveis", "Aparência da logo", "›");
+        drawSettingsRow(canvas, 2, "Pontuação padrão", "Ver colisões", String.valueOf(score));
         drawSettingsRow(canvas, 3, "Efeito sonoro",
-                soundEnabled ? "Som ativado nas colisões" : "Som desativado", "");
-        drawSettingsRow(canvas, 4, "Modo interativo",
-                "Controles, física, cores e pontuação", "›");
+                soundEnabled ? "Som ativado" : "Som desativado", "");
+        drawSettingsRow(canvas, 4, "Modo interativo", "Física, controles e cores", "›");
 
         drawSettingsToggle(canvas, 3, soundEnabled);
         drawPanelClose(canvas);
@@ -1922,16 +1936,16 @@ public final class DvdBounceView extends View {
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(20f));
+        uiPaint.setTextSize(dp(14f));
         uiPaint.setColor(Color.WHITE);
-        canvas.drawText("Módulos do DVD Screen",
-                panelBounds.left + dp(20f), panelBounds.top + dp(34f), uiPaint);
+        canvas.drawText("Módulos",
+                panelBounds.left + dp(12f), panelBounds.top + dp(28f), uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(11f));
+        uiPaint.setTextSize(dp(8f));
         uiPaint.setColor(Color.rgb(166, 178, 194));
-        canvas.drawText("Selecione o motor de animação ativo",
-                panelBounds.left + dp(20f), panelBounds.top + dp(56f), uiPaint);
+        canvas.drawText("Motor de animação ativo",
+                panelBounds.left + dp(12f), panelBounds.top + dp(40f), uiPaint);
 
         for (int i = 0; i < DvdModuleRegistry.COUNT; i++) {
             String trailing = selectedModule == i ? "ATIVO" : "";
@@ -1946,16 +1960,16 @@ public final class DvdBounceView extends View {
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(20f));
+        uiPaint.setTextSize(dp(14f));
         uiPaint.setColor(Color.WHITE);
         canvas.drawText("Modo interativo",
-                panelBounds.left + dp(20f), panelBounds.top + dp(34f), uiPaint);
+                panelBounds.left + dp(12f), panelBounds.top + dp(28f), uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(10f));
+        uiPaint.setTextSize(dp(8f));
         uiPaint.setColor(Color.rgb(166, 178, 194));
-        canvas.drawText("Os controles estão organizados em cartões",
-                panelBounds.left + dp(20f), panelBounds.top + dp(56f), uiPaint);
+        canvas.drawText("Controles e física",
+                panelBounds.left + dp(12f), panelBounds.top + dp(40f), uiPaint);
 
         drawInteractiveRow(canvas, 0, "Ativar modo interativo",
                 interactiveModeEnabled ? "Permite segurar e mover a logo"
@@ -1997,24 +2011,28 @@ public final class DvdBounceView extends View {
 
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(12f));
+        uiPaint.setTextSize(dp(9f));
         uiPaint.setColor(Color.rgb(238, 242, 248));
-        float titleOffset = Math.min(dp(6f), row.height() * 0.22f);
+        float titleOffset = Math.min(dp(5f), row.height() * 0.22f);
         float descriptionOffset = Math.min(dp(8f), row.height() * 0.31f);
-        canvas.drawText(title, row.left + dp(13f), row.centerY() - titleOffset, uiPaint);
+        float titleWidth = Math.max(dp(28f),
+                row.width() - (row.width() < dp(180f) ? dp(64f) : dp(34f)));
+        canvas.drawText(ellipsizeText(title, uiPaint, titleWidth),
+                row.left + dp(13f), row.centerY() - titleOffset, uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(9f));
+        uiPaint.setTextSize(dp(7f));
         uiPaint.setColor(Color.rgb(156, 169, 185));
-        canvas.drawText(description, row.left + dp(13f),
-                row.centerY() + descriptionOffset, uiPaint);
+        float descriptionWidth = row.width() - (row.width() < dp(180f) ? dp(64f) : dp(34f));
+        canvas.drawText(ellipsizeText(description, uiPaint, Math.max(dp(24f), descriptionWidth)),
+                row.left + dp(13f), row.centerY() + descriptionOffset, uiPaint);
 
         if (trailingValue != null && !trailingValue.isEmpty()) {
             uiPaint.setTextAlign(Paint.Align.RIGHT);
             uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            uiPaint.setTextSize(dp(14f));
+            uiPaint.setTextSize(dp(11f));
             uiPaint.setColor(DVD_BLUE);
-            canvas.drawText(trailingValue, row.right - dp(14f),
+            canvas.drawText(trailingValue, row.right - dp(10f),
                     row.centerY() + dp(5f), uiPaint);
         }
     }
@@ -2039,24 +2057,26 @@ public final class DvdBounceView extends View {
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(12f));
+        uiPaint.setTextSize(dp(10f));
         uiPaint.setColor(Color.rgb(238, 242, 248));
-        float titleOffset = Math.min(dp(6f), row.height() * 0.22f);
-        float descriptionOffset = Math.min(dp(8f), row.height() * 0.31f);
-        canvas.drawText(title, row.left + dp(13f), row.centerY() - titleOffset, uiPaint);
+        float titleOffset = Math.min(dp(5f), row.height() * 0.22f);
+        float descriptionOffset = Math.min(dp(7f), row.height() * 0.31f);
+        canvas.drawText(ellipsizeText(title, uiPaint, row.width() - dp(28f)),
+                row.left + dp(9f), row.centerY() - titleOffset, uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(9f));
+        uiPaint.setTextSize(dp(7f));
         uiPaint.setColor(Color.rgb(156, 169, 185));
-        canvas.drawText(description, row.left + dp(13f),
-                row.centerY() + descriptionOffset, uiPaint);
+        float descriptionWidth = Math.max(dp(30f), row.width() - dp(24f));
+        canvas.drawText(ellipsizeText(description, uiPaint, descriptionWidth),
+                row.left + dp(9f), row.centerY() + descriptionOffset, uiPaint);
 
         if (trailingValue != null && !trailingValue.isEmpty()) {
             uiPaint.setTextAlign(Paint.Align.RIGHT);
             uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            uiPaint.setTextSize("›".equals(trailingValue) ? dp(22f) : dp(14f));
+            uiPaint.setTextSize("›".equals(trailingValue) ? dp(17f) : dp(11f));
             uiPaint.setColor(DVD_BLUE);
-            canvas.drawText(trailingValue, row.right - dp(14f), row.centerY() + dp(5f), uiPaint);
+            canvas.drawText(trailingValue, row.right - dp(10f), row.centerY() + dp(4f), uiPaint);
         }
     }
 
@@ -2065,9 +2085,9 @@ public final class DvdBounceView extends View {
     }
 
     private void drawToggle(Canvas canvas, RectF row, boolean enabled) {
-        float toggleWidth = dp(42f);
-        float toggleHeight = dp(22f);
-        float toggleRight = row.right - dp(13f);
+        float toggleWidth = dp(32f);
+        float toggleHeight = dp(17f);
+        float toggleRight = row.right - dp(9f);
         float toggleLeft = toggleRight - toggleWidth;
         float toggleTop = row.centerY() - toggleHeight * 0.5f;
         uiPaint.setStyle(Paint.Style.FILL);
@@ -2077,21 +2097,21 @@ public final class DvdBounceView extends View {
         uiPaint.setColor(Color.WHITE);
         float knobX = enabled ? toggleRight - toggleHeight * 0.5f
                 : toggleLeft + toggleHeight * 0.5f;
-        canvas.drawCircle(knobX, row.centerY(), dp(8f), uiPaint);
+        canvas.drawCircle(knobX, row.centerY(), dp(6f), uiPaint);
     }
 
     private void drawPanelBackground(Canvas canvas) {
         uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setColor(Color.argb(190, 0, 0, 0));
+        uiPaint.setColor(Color.argb(96, 0, 0, 0));
         canvas.drawRect(0f, 0f, getWidth(), getHeight(), uiPaint);
 
         uiPaint.setColor(PANEL_COLOR);
-        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+        canvas.drawRoundRect(panelBounds, dp(12f), dp(12f), uiPaint);
 
         uiPaint.setStyle(Paint.Style.STROKE);
         uiPaint.setStrokeWidth(dp(1.2f));
         uiPaint.setColor(Color.rgb(38, 69, 100));
-        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+        canvas.drawRoundRect(panelBounds, dp(12f), dp(12f), uiPaint);
     }
 
     private void drawPanelClose(Canvas canvas) {
@@ -2102,7 +2122,7 @@ public final class DvdBounceView extends View {
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.CENTER);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(12f));
+        uiPaint.setTextSize(dp(10f));
         uiPaint.setColor(DVD_BLUE);
         Paint.FontMetrics closeMetrics = uiPaint.getFontMetrics();
         float closeBaseline = closeBounds.centerY()
@@ -2112,27 +2132,27 @@ public final class DvdBounceView extends View {
 
     private void drawScorePanel(Canvas canvas, boolean interactive) {
         uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setColor(Color.argb(190, 0, 0, 0));
+        uiPaint.setColor(Color.argb(96, 0, 0, 0));
         canvas.drawRect(0f, 0f, getWidth(), getHeight(), uiPaint);
 
         uiPaint.setColor(PANEL_COLOR);
-        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+        canvas.drawRoundRect(panelBounds, dp(12f), dp(12f), uiPaint);
 
         uiPaint.setStyle(Paint.Style.STROKE);
         uiPaint.setStrokeWidth(dp(1.2f));
         uiPaint.setColor(Color.rgb(38, 69, 100));
-        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+        canvas.drawRoundRect(panelBounds, dp(12f), dp(12f), uiPaint);
 
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.CENTER);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(18f));
+        uiPaint.setTextSize(dp(14f));
         uiPaint.setColor(Color.WHITE);
         canvas.drawText(interactive ? "PONTUAÇÃO INTERATIVA" : "PONTUAÇÃO PADRÃO",
-                panelBounds.centerX(), panelBounds.top + dp(48f), uiPaint);
+                panelBounds.centerX(), panelBounds.top + dp(32f), uiPaint);
 
         int displayedScore = interactive ? interactiveScore : score;
-        uiPaint.setTextSize(dp(66f));
+        uiPaint.setTextSize(dp(46f));
         uiPaint.setColor(DVD_BLUE);
         Paint.FontMetrics scoreMetrics = uiPaint.getFontMetrics();
         float scoreBaseline = panelBounds.centerY()
@@ -2144,11 +2164,11 @@ public final class DvdBounceView extends View {
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         uiPaint.setColor(Color.rgb(166, 178, 194));
         canvas.drawText(displayedScore == 1 ? "ponto" : "pontos",
-                panelBounds.centerX(), scoreBaseline + dp(33f), uiPaint);
+                panelBounds.centerX(), scoreBaseline + dp(24f), uiPaint);
         canvas.drawText(interactive
                         ? "Lançar a logo e fazê-la quicar rende pontos"
                         : "Cada colisão da logo com uma parede vale +1",
-                panelBounds.centerX(), panelBounds.bottom - dp(58f), uiPaint);
+                panelBounds.centerX(), panelBounds.bottom - dp(34f), uiPaint);
 
         uiPaint.setTextSize(dp(12f));
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -2161,32 +2181,32 @@ public final class DvdBounceView extends View {
 
     private void drawVariablesPanel(Canvas canvas) {
         uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setColor(Color.argb(190, 0, 0, 0));
+        uiPaint.setColor(Color.argb(96, 0, 0, 0));
         canvas.drawRect(0f, 0f, getWidth(), getHeight(), uiPaint);
 
         uiPaint.setColor(PANEL_COLOR);
-        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+        canvas.drawRoundRect(panelBounds, dp(12f), dp(12f), uiPaint);
 
         uiPaint.setStyle(Paint.Style.STROKE);
         uiPaint.setStrokeWidth(dp(1.2f));
         uiPaint.setColor(Color.rgb(38, 69, 100));
-        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+        canvas.drawRoundRect(panelBounds, dp(12f), dp(12f), uiPaint);
 
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(20f));
+        uiPaint.setTextSize(dp(14f));
         uiPaint.setColor(Color.WHITE);
-        canvas.drawText("Variáveis", panelBounds.left + dp(20f),
-                panelBounds.top + dp(34f), uiPaint);
+        canvas.drawText("Variáveis", panelBounds.left + dp(12f),
+                panelBounds.top + dp(28f), uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(10f));
+        uiPaint.setTextSize(dp(8f));
         uiPaint.setColor(Color.rgb(166, 178, 194));
         String selectedDescription = ellipsizeText(
                 SKIN_DESCRIPTIONS[skin], uiPaint, panelBounds.width() - dp(40f));
         canvas.drawText(selectedDescription,
-                panelBounds.left + dp(20f), panelBounds.top + dp(56f), uiPaint);
+                panelBounds.left + dp(12f), panelBounds.top + dp(40f), uiPaint);
 
         for (int i = 0; i < SKIN_COUNT; i++) {
             RectF row = optionBounds[i];
@@ -2204,30 +2224,30 @@ public final class DvdBounceView extends View {
             uiPaint.setStyle(Paint.Style.FILL);
             uiPaint.setTextAlign(Paint.Align.LEFT);
             uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            uiPaint.setTextSize(dp(12f));
+            uiPaint.setTextSize(dp(9f));
             uiPaint.setColor(selected ? Color.WHITE : Color.rgb(224, 229, 237));
             Paint.FontMetrics nameMetrics = uiPaint.getFontMetrics();
             float nameBaseline = row.centerY()
                     - (nameMetrics.ascent + nameMetrics.descent) * 0.5f;
-            float markerX = row.right - dp(18f);
-            float textMaxWidth = Math.max(dp(40f), markerX - row.left - dp(24f));
+            float markerX = row.right - dp(11f);
+            float textMaxWidth = Math.max(dp(28f), markerX - row.left - dp(17f));
             String skinName = ellipsizeText(SKIN_NAMES[i], uiPaint, textMaxWidth);
-            canvas.drawText(skinName, row.left + dp(12f), nameBaseline, uiPaint);
+            canvas.drawText(skinName, row.left + dp(7f), nameBaseline, uiPaint);
 
             uiPaint.setStyle(Paint.Style.STROKE);
             uiPaint.setStrokeWidth(dp(1.4f));
             uiPaint.setColor(selected ? DVD_BLUE : Color.rgb(103, 118, 137));
-            canvas.drawCircle(markerX, row.centerY(), dp(6f), uiPaint);
+            canvas.drawCircle(markerX, row.centerY(), dp(5f), uiPaint);
             if (selected) {
                 uiPaint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(markerX, row.centerY(), dp(3f), uiPaint);
+                canvas.drawCircle(markerX, row.centerY(), dp(2.5f), uiPaint);
             }
         }
 
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.CENTER);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(12f));
+        uiPaint.setTextSize(dp(10f));
         uiPaint.setColor(DVD_BLUE);
         Paint.FontMetrics closeMetrics = uiPaint.getFontMetrics();
         float closeBaseline = closeBounds.centerY()
