@@ -2,6 +2,7 @@ package com.dvd.screen;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -20,15 +21,23 @@ import android.widget.TextView;
 
 public final class MainActivity extends Activity {
     private static final int DVD_BLUE = Color.rgb(22, 139, 255);
+    private static final int REQUIRED_STABLE_FRAMES = 3;
+
+    private FrameLayout root;
+    private boolean screenStarted;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // Keep the requested landscape mode explicit before creating any app UI.
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+
         Window window = getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         window.setStatusBarColor(Color.BLACK);
         window.setNavigationBarColor(Color.BLACK);
+        window.getDecorView().setBackgroundColor(Color.BLACK);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams attributes = window.getAttributes();
@@ -37,11 +46,49 @@ public final class MainActivity extends Activity {
             window.setAttributes(attributes);
         }
 
-        FrameLayout root = new FrameLayout(this);
+        // Show only a black launch surface while Android completes the rotation.
+        root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        setContentView(root);
+        applyImmersiveMode();
+
+        root.postOnAnimation(() -> waitForStableLandscape(root, 0, 0, 0));
+    }
+
+    private void waitForStableLandscape(
+            FrameLayout launchRoot, int previousWidth, int previousHeight, int stableFrames) {
+        if (isFinishing() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1
+                && isDestroyed()) || launchRoot != root || screenStarted) {
+            return;
+        }
+
+        int width = launchRoot.getWidth();
+        int height = launchRoot.getHeight();
+
+        int nextStableFrames = 0;
+        if (width > 0 && height > 0 && width > height
+                && width == previousWidth && height == previousHeight) {
+            nextStableFrames = stableFrames + 1;
+        }
+
+        if (nextStableFrames >= REQUIRED_STABLE_FRAMES) {
+            showMainScreen(launchRoot);
+            return;
+        }
+
+        // Do not draw the logo or controls into a portrait/intermediate layout.
+        launchRoot.postOnAnimation(
+                () -> waitForStableLandscape(launchRoot, width, height, nextStableFrames));
+    }
+
+    private void showMainScreen(FrameLayout launchRoot) {
+        if (screenStarted || launchRoot != root) {
+            return;
+        }
+        screenStarted = true;
 
         DvdBounceView animation = new DvdBounceView(this);
-        root.addView(animation, new FrameLayout.LayoutParams(
+        launchRoot.addView(animation, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
@@ -69,9 +116,8 @@ public final class MainActivity extends Activity {
                 Gravity.BOTTOM | Gravity.END
         );
         buttonParams.setMargins(0, 0, dp(20), dp(20));
-        root.addView(versionsButton, buttonParams);
+        launchRoot.addView(versionsButton, buttonParams);
 
-        setContentView(root);
         applyImmersiveMode();
     }
 
@@ -97,7 +143,7 @@ public final class MainActivity extends Activity {
                 "Versão instalada: " + versionName
                 + "\nCódigo da versão: " + versionCode
                 + "\n\nHistórico"
-                + "\n• " + versionName + " — Botão nativo Versões e informações do aplicativo."
+                + "\n• " + versionName + " — Botão nativo Versões e abertura estabilizada."
                 + "\n• 1.6.0 — Ícone DVD azul com margens adaptativas."
                 + "\n\nAs próximas versões serão exibidas aqui após a atualização do aplicativo.";
 
