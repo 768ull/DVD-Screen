@@ -62,6 +62,8 @@ public final class DvdBounceView extends View {
     private static final float WALL_RESTITUTION = 0.82f;
     private static final float FLOOR_RESTITUTION = 0.70f;
     private static final float MAX_THROW_DP_PER_SECOND = 3600f;
+    // Keep generated color changes below two per second to avoid rapid flashing.
+    private static final long MIN_COLOR_CHANGE_INTERVAL_MS = 600L;
     private static final double FIXED_STEP_SECONDS = 1.0 / 120.0;
     private static final double MAX_FRAME_DELTA_SECONDS = 1.0 / 30.0;
 
@@ -178,6 +180,7 @@ public final class DvdBounceView extends View {
     private int bounceSoundId;
     private volatile boolean bounceSoundLoaded;
     private float lastLogoHue = -1f;
+    private long lastColorChangeUptimeMs;
 
     public DvdBounceView(Context context) {
         this(context, null);
@@ -1783,6 +1786,17 @@ public final class DvdBounceView extends View {
         if (!autoColorsEnabled) {
             return;
         }
+
+        // A single shared cooldown covers taps and every collision path:
+        // standard bounce, gravity throws and floating mode. Physics,
+        // collision counts, sound and scoring keep their normal frequency.
+        long now = System.nanoTime() / 1_000_000L;
+        if (lastColorChangeUptimeMs != 0L
+                && now - lastColorChangeUptimeMs < MIN_COLOR_CHANGE_INTERVAL_MS) {
+            return;
+        }
+        lastColorChangeUptimeMs = now;
+
         int generatedColor = cieColorGenerator == null
                 ? Color.HSVToColor(new float[] {random.nextFloat() * 360f, 0.96f, 1f})
                 : cieColorGenerator.nextColor();
