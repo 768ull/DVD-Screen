@@ -9,6 +9,8 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.RadialGradient;
+import android.graphics.LinearGradient;
+import android.graphics.Path;
 import android.graphics.SweepGradient;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -66,7 +68,8 @@ public final class DvdBounceView extends View {
     public static final int SKIN_CD_EMOJI = 5;
     public static final int SKIN_DVD_EMOJI = 6;
     public static final int SKIN_FLOPPY_EMOJI = 7;
-    private static final int SKIN_COUNT = 8;
+    public static final int SKIN_HARD_DRIVE = 8;
+    private static final int SKIN_COUNT = 9;
 
     private static final float LOGO_ASPECT_RATIO = 263f / 117f;
     private static final float ALT_ASPECT_RATIO = 263f / 145f;
@@ -95,7 +98,8 @@ public final class DvdBounceView extends View {
             "Disco CD",
             "CD  💿",
             "DVD  📀",
-            "Disquete  💾"
+            "Disquete  💾",
+            "Disco rígido [Rígido]"
     };
     private static final String[] SKIN_DESCRIPTIONS = {
             "Logotipo completo com VIDEO",
@@ -105,7 +109,8 @@ public final class DvdBounceView extends View {
             "Disco CD prateado com arco-iris",
             "Emoji de CD com troca de cores nas colisões",
             "Emoji de DVD com troca de cores nas colisões",
-            "Emoji de disquete com troca de cores nas colisões"
+            "Emoji de disquete com troca de cores nas colisões",
+            "Prato magnético de HD com um reflexo de luz móvel"
     };
 
     private final Random random = new Random();
@@ -124,12 +129,16 @@ public final class DvdBounceView extends View {
     private Shader discHubShader;
     private float discShaderSize = -1f;
     private int discShaderSkin = -1;
+    private Shader hardDriveSurfaceShader;
+    private Shader hardDriveReflectionShader;
+    private float hardDriveShaderSize = -1f;
+    private final Path hardDriveClipPath = new Path();
     private final RectF settingsButtonBounds = new RectF();
     private final RectF panelBounds = new RectF();
     private final RectF closeBounds = new RectF();
     private final RectF[] optionBounds = {
             new RectF(), new RectF(), new RectF(), new RectF(),
-            new RectF(), new RectF(), new RectF(), new RectF()
+            new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
     private final RectF[] settingsOptionBounds = {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
@@ -405,6 +414,10 @@ public final class DvdBounceView extends View {
                 || requestedSkin == SKIN_FLOPPY_EMOJI;
     }
 
+    private boolean isHardDriveSkin(int requestedSkin) {
+        return requestedSkin == SKIN_HARD_DRIVE;
+    }
+
     private String mediaEmojiForSkin(int requestedSkin) {
         switch (requestedSkin) {
             case SKIN_CD_EMOJI:
@@ -433,15 +446,15 @@ public final class DvdBounceView extends View {
         if (selectedModule == MODULE_MISTER_DVD) {
             return MISTER_LOGO_ASPECT_RATIO;
         }
-        if (isDiscSkin(skin) || isMediaEmojiSkin(skin)) {
+        if (isDiscSkin(skin) || isMediaEmojiSkin(skin) || isHardDriveSkin(skin)) {
             return DISC_ASPECT_RATIO;
         }
         return skin == SKIN_DVD_VIDEO_ALT ? ALT_ASPECT_RATIO : LOGO_ASPECT_RATIO;
     }
 
     private void loadSkinDrawable() {
-        if (isDiscSkin(skin) || isMediaEmojiSkin(skin)) {
-            // Physical discs and media emoji are rendered locally by Canvas.
+        if (isDiscSkin(skin) || isMediaEmojiSkin(skin) || isHardDriveSkin(skin)) {
+            // Physical discs, media emoji and the hard-drive platter use Canvas.
             logo = null;
             logoTextPaint.setColor(logoColor);
             return;
@@ -462,7 +475,7 @@ public final class DvdBounceView extends View {
     public void setSkin(int requestedSkin) {
         int safeSkin = Math.max(0, Math.min(SKIN_COUNT - 1, requestedSkin));
         if (skin == safeSkin && (logo != null || isDiscSkin(safeSkin)
-                || isMediaEmojiSkin(safeSkin))) {
+                || isMediaEmojiSkin(safeSkin) || isHardDriveSkin(safeSkin))) {
             return;
         }
 
@@ -680,6 +693,10 @@ public final class DvdBounceView extends View {
             drawMediaEmoji(canvas);
             return;
         }
+        if (isHardDriveSkin(skin)) {
+            drawHardDrivePlatter(canvas);
+            return;
+        }
         if (isDiscSkin(skin)) {
             drawOpticalDisc(canvas);
             return;
@@ -831,6 +848,126 @@ public final class DvdBounceView extends View {
         );
         discShaderSize = logoWidth;
         discShaderSkin = skin;
+    }
+
+    private void ensureHardDriveShaders(float radius) {
+        if (hardDriveSurfaceShader != null
+                && Math.abs(hardDriveShaderSize - logoWidth) < 0.5f) {
+            return;
+        }
+
+        int[] brushedSteel = {
+                Color.rgb(239, 244, 249),
+                Color.rgb(105, 119, 133),
+                Color.rgb(222, 229, 236),
+                Color.rgb(88, 101, 115),
+                Color.rgb(194, 204, 214),
+                Color.rgb(72, 84, 97),
+                Color.rgb(224, 231, 238)
+        };
+        float[] steelStops = {0f, 0.18f, 0.37f, 0.56f, 0.73f, 0.88f, 1f};
+        hardDriveSurfaceShader = new RadialGradient(
+                radius * 0.34f, radius * 0.27f, radius * 1.28f,
+                brushedSteel, steelStops, Shader.TileMode.CLAMP);
+
+        float beamHalfWidth = radius * 0.28f;
+        hardDriveReflectionShader = new LinearGradient(
+                radius - beamHalfWidth, radius,
+                radius + beamHalfWidth, radius,
+                new int[] {
+                        0x00FFFFFF, 0x24FFFFFF, 0xA8FFFFFF,
+                        0x24FFFFFF, 0x00FFFFFF
+                },
+                new float[] {0f, 0.30f, 0.50f, 0.70f, 1f},
+                Shader.TileMode.CLAMP);
+
+        hardDriveClipPath.reset();
+        hardDriveClipPath.addCircle(radius, radius, radius * 0.955f, Path.Direction.CW);
+        hardDriveShaderSize = logoWidth;
+    }
+
+    private void drawHardDrivePlatter(Canvas canvas) {
+        float radius = logoWidth * 0.5f;
+        float center = radius;
+        ensureHardDriveShaders(radius);
+
+        int saveCount = canvas.save();
+        canvas.translate(renderX, renderY);
+
+        // Dark machined edge under the polished magnetic platter.
+        discPaint.setStyle(Paint.Style.FILL);
+        discPaint.setShader(null);
+        discPaint.setColor(Color.rgb(25, 31, 39));
+        canvas.drawCircle(center, center, radius * 0.985f, discPaint);
+
+        // The platter itself is brushed steel, not a colorful optical disc.
+        discPaint.setShader(hardDriveSurfaceShader);
+        canvas.drawCircle(center, center, radius * 0.955f, discPaint);
+        discPaint.setShader(null);
+
+        // Fine concentric machining tracks and the polished outer lip.
+        discRingPaint.setStyle(Paint.Style.STROKE);
+        for (int i = 0; i < 15; i++) {
+            float trackRadius = radius * (0.36f + i * 0.039f);
+            discRingPaint.setStrokeWidth(Math.max(dp(0.35f), radius * 0.0022f));
+            int alpha = (i % 3 == 0) ? 92 : 42;
+            discRingPaint.setColor(Color.argb(alpha, 43, 53, 64));
+            canvas.drawCircle(center, center, trackRadius, discRingPaint);
+        }
+        discRingPaint.setStrokeWidth(Math.max(dp(1f), radius * 0.012f));
+        discRingPaint.setColor(Color.rgb(213, 222, 231));
+        canvas.drawCircle(center, center, radius * 0.946f, discRingPaint);
+        discRingPaint.setStrokeWidth(Math.max(dp(0.6f), radius * 0.004f));
+        discRingPaint.setColor(Color.argb(180, 62, 73, 85));
+        canvas.drawCircle(center, center, radius * 0.925f, discRingPaint);
+
+        // One soft reflector sweeps slowly over the platter. No flashing,
+        // spin animation or second light is added.
+        float reflectionAngle = (System.nanoTime() / 1_000_000_000f) * 0.42f - 0.7f;
+        int reflectionSave = canvas.save();
+        canvas.clipPath(hardDriveClipPath);
+        canvas.rotate((float) Math.toDegrees(reflectionAngle), center, center);
+        discAccentPaint.setStyle(Paint.Style.FILL);
+        discAccentPaint.setShader(hardDriveReflectionShader);
+        canvas.drawRect(center - radius * 0.28f, center - radius,
+                center + radius * 0.28f, center + radius, discAccentPaint);
+        discAccentPaint.setShader(null);
+        canvas.restoreToCount(reflectionSave);
+
+        // Small printed platter marking; the requested text stays on the metal.
+        discLabelPaint.setStyle(Paint.Style.FILL);
+        discLabelPaint.setTextAlign(Paint.Align.CENTER);
+        discLabelPaint.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        discLabelPaint.setTextSize(radius * 0.118f);
+        discLabelPaint.setColor(Color.rgb(43, 52, 62));
+        canvas.drawText("[Rígido]", center, center - radius * 0.285f, discLabelPaint);
+
+        // Spindle hub, retaining the visible central shaft opening.
+        discPaint.setShader(null);
+        discPaint.setColor(Color.rgb(65, 76, 88));
+        canvas.drawCircle(center, center, radius * 0.205f, discPaint);
+        discRingPaint.setStrokeWidth(Math.max(dp(1.1f), radius * 0.013f));
+        discRingPaint.setColor(Color.rgb(225, 231, 237));
+        canvas.drawCircle(center, center, radius * 0.188f, discRingPaint);
+        discPaint.setShader(new RadialGradient(
+                center - radius * 0.035f, center - radius * 0.04f, radius * 0.17f,
+                new int[] {
+                        Color.rgb(226, 233, 240),
+                        Color.rgb(105, 119, 133),
+                        Color.rgb(47, 57, 68)
+                },
+                null, Shader.TileMode.CLAMP));
+        canvas.drawCircle(center, center, radius * 0.165f, discPaint);
+        discPaint.setShader(null);
+        discRingPaint.setStrokeWidth(Math.max(dp(0.8f), radius * 0.006f));
+        discRingPaint.setColor(Color.rgb(34, 42, 51));
+        canvas.drawCircle(center, center, radius * 0.072f, discRingPaint);
+        discPaint.setColor(Color.rgb(17, 22, 29));
+        canvas.drawCircle(center, center, radius * 0.055f, discPaint);
+        discPaint.setColor(Color.rgb(4, 7, 11));
+        canvas.drawCircle(center, center, radius * 0.029f, discPaint);
+
+        canvas.restoreToCount(saveCount);
     }
 
     private void drawOpticalDisc(Canvas canvas) {
