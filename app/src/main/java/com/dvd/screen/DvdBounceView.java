@@ -3,6 +3,8 @@ package com.dvd.screen;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.View;
@@ -10,13 +12,24 @@ import android.view.View;
 import java.util.Random;
 
 public final class DvdBounceView extends View {
+    public static final int SKIN_DVD_VIDEO = 0;
+    public static final int SKIN_CLASSIC = 1;
+    public static final int SKIN_DVD_VIDEO_ALT = 2;
+    private static final int SKIN_COUNT = 3;
+
     private static final float LOGO_ASPECT_RATIO = 263f / 117f;
+    private static final float ALT_ASPECT_RATIO = 263f / 150f;
     private static final float SPEED_DP_PER_SECOND = 125f;
     private static final double FIXED_STEP_SECONDS = 1.0 / 120.0;
     private static final double MAX_FRAME_DELTA_SECONDS = 1.0 / 30.0;
+    private static final String ALT_VIDEO_TEXT = "V I D E O";
 
-    private final Drawable logo;
     private final Random random = new Random();
+    private final Paint videoAltPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private Drawable logo;
+    private int skin = SKIN_DVD_VIDEO;
+    private int logoColor = Color.WHITE;
 
     private float x;
     private float y;
@@ -37,14 +50,58 @@ public final class DvdBounceView extends View {
         super(context, attrs);
         setBackgroundColor(Color.BLACK);
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        videoAltPaint.setColor(logoColor);
+        videoAltPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        videoAltPaint.setTextAlign(Paint.Align.LEFT);
+        loadSkinDrawable();
+    }
 
-        Drawable source = context.getDrawable(R.drawable.dvd_logo);
+    private int drawableForSkin(int requestedSkin) {
+        switch (requestedSkin) {
+            case SKIN_CLASSIC:
+                return R.drawable.dvd_logo_classic;
+            case SKIN_DVD_VIDEO_ALT:
+                return R.drawable.dvd_logo_classic_alt;
+            case SKIN_DVD_VIDEO:
+            default:
+                return R.drawable.dvd_logo;
+        }
+    }
+
+    private float aspectRatioForSkin() {
+        return skin == SKIN_DVD_VIDEO_ALT ? ALT_ASPECT_RATIO : LOGO_ASPECT_RATIO;
+    }
+
+    private void loadSkinDrawable() {
+        Drawable source = getContext().getDrawable(drawableForSkin(skin));
         if (source == null) {
-            throw new IllegalStateException("DVD logo drawable is missing");
+            throw new IllegalStateException("DVD logo skin drawable is missing");
         }
         logo = source.mutate();
-        logo.setTint(Color.WHITE);
-        setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        logo.setTint(logoColor);
+        videoAltPaint.setColor(logoColor);
+    }
+
+    public int getSkin() {
+        return skin;
+    }
+
+    public void setSkin(int requestedSkin) {
+        int safeSkin = Math.max(0, Math.min(SKIN_COUNT - 1, requestedSkin));
+        if (skin == safeSkin && logo != null) {
+            return;
+        }
+
+        skin = safeSkin;
+        loadSkinDrawable();
+
+        if (getWidth() > 0 && getHeight() > 0) {
+            updateLogoDimensions(getWidth(), getHeight());
+            x = clamp(x, 0f, Math.max(0f, getWidth() - logoWidth));
+            y = clamp(y, 0f, Math.max(0f, getHeight() - logoHeight));
+        }
+        invalidate();
     }
 
     @Override
@@ -56,21 +113,26 @@ public final class DvdBounceView extends View {
         initializePosition(width, height);
     }
 
+    private void updateLogoDimensions(int width, int height) {
+        float density = getResources().getDisplayMetrics().density;
+        float desiredWidth = Math.min(width * 0.22f, 280f * density);
+        float minimumWidth = Math.min(145f * density, width * 0.55f);
+        logoWidth = Math.max(minimumWidth, desiredWidth);
+        logoHeight = logoWidth / aspectRatioForSkin();
+
+        float maxHeight = height * 0.55f;
+        if (logoHeight > maxHeight) {
+            logoHeight = maxHeight;
+            logoWidth = logoHeight * aspectRatioForSkin();
+        }
+    }
+
     private void initializePosition(int width, int height) {
         if (width <= 0 || height <= 0) {
             return;
         }
 
-        float density = getResources().getDisplayMetrics().density;
-        float desiredWidth = Math.min(width * 0.22f, 280f * density);
-        float minimumWidth = Math.min(145f * density, width * 0.55f);
-        logoWidth = Math.max(minimumWidth, desiredWidth);
-        logoHeight = logoWidth / LOGO_ASPECT_RATIO;
-
-        if (logoHeight > height * 0.55f) {
-            logoHeight = height * 0.55f;
-            logoWidth = logoHeight * LOGO_ASPECT_RATIO;
-        }
+        updateLogoDimensions(width, height);
 
         // Start at a natural random position, as in the classic screensaver.
         float availableX = Math.max(0f, width - logoWidth);
@@ -78,9 +140,8 @@ public final class DvdBounceView extends View {
         x = availableX == 0f ? 0f : random.nextFloat() * availableX;
         y = availableY == 0f ? 0f : random.nextFloat() * availableY;
 
-        // Match the original simulator: 2 px per 16 ms (about 125 px/s)
-        // on both axes, rather than the intentionally slowed-down test speed.
-        float speed = SPEED_DP_PER_SECOND * density;
+        // Match the original simulator: 2 px per 16 ms (about 125 px/s).
+        float speed = SPEED_DP_PER_SECOND * getResources().getDisplayMetrics().density;
         velocityX = speed;
         velocityY = speed;
         previousFrameNanos = 0L;
@@ -100,7 +161,6 @@ public final class DvdBounceView extends View {
             return;
         }
         animationUnlocked = true;
-        // A fresh clock origin prevents startup/resume time from becoming a jump.
         previousFrameNanos = 0L;
         frameAccumulator = 0.0;
         postInvalidateOnAnimation();
@@ -125,21 +185,33 @@ public final class DvdBounceView extends View {
         if (animationUnlocked) {
             updateFromFrameClock();
         } else {
-            // No frame loop while frozen: the launch image is truly static.
             previousFrameNanos = 0L;
             frameAccumulator = 0.0;
         }
 
         int left = Math.round(x);
         int top = Math.round(y);
-        logo.setBounds(left, top,
-                left + Math.round(logoWidth),
-                top + Math.round(logoHeight));
+        int right = left + Math.round(logoWidth);
+        int bottom = top + Math.round(logoHeight);
+        logo.setBounds(left, top, right, bottom);
         logo.draw(canvas);
+
+        if (skin == SKIN_DVD_VIDEO_ALT) {
+            drawAltVideoText(canvas);
+        }
 
         if (animationUnlocked) {
             postInvalidateOnAnimation();
         }
+    }
+
+    private void drawAltVideoText(Canvas canvas) {
+        videoAltPaint.setColor(logoColor);
+        videoAltPaint.setTextSize(logoHeight * 0.105f);
+        float textWidth = videoAltPaint.measureText(ALT_VIDEO_TEXT);
+        float textX = x + (logoWidth - textWidth) * 0.5f;
+        float baseline = y + logoHeight * 0.965f;
+        canvas.drawText(ALT_VIDEO_TEXT, textX, baseline, videoAltPaint);
     }
 
     private void updateFromFrameClock() {
@@ -153,8 +225,7 @@ public final class DvdBounceView extends View {
         long elapsedNanos = now - previousFrameNanos;
         previousFrameNanos = now;
 
-        // Ignore long stalls (opening animations, app switching, missed frames).
-        // They must not be converted into a burst of logo movement.
+        // Long stalls must not become a burst of movement.
         if (elapsedNanos <= 0L || elapsedNanos > 100_000_000L) {
             frameAccumulator = 0.0;
             return;
@@ -211,6 +282,12 @@ public final class DvdBounceView extends View {
                 0.88f,
                 1f
         };
-        logo.setTint(Color.HSVToColor(hsv));
+        logoColor = Color.HSVToColor(hsv);
+        logo.setTint(logoColor);
+        videoAltPaint.setColor(logoColor);
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(value, max));
     }
 }

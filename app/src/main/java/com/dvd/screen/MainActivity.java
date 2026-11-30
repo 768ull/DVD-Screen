@@ -1,26 +1,40 @@
 package com.dvd.screen;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 
 public final class MainActivity extends Activity {
     private static final long STARTUP_FREEZE_MS = 1600L;
     private static final int REQUIRED_STABLE_FRAMES = 8;
+    private static final String PREFS_NAME = "dvd_screen_settings";
+    private static final String PREF_LOGO_SKIN = "logo_skin";
+
+    private static final String[] LOGO_SKINS = {
+            "DVD Video — logotipo com VIDEO no disco",
+            "DVD Clássico — DVD com disco e furo central",
+            "DVD Video (Alt) — VIDEO separado abaixo do disco"
+    };
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    private FrameLayout root;
+    private LinearLayout root;
     private DvdBounceView dvdView;
+    private SharedPreferences preferences;
     private boolean activityResumed;
     private boolean windowFocused;
     private boolean unlockCheckScheduled;
@@ -29,6 +43,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 
         Window window = getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -43,20 +59,59 @@ public final class MainActivity extends Activity {
             window.setAttributes(attributes);
         }
 
-        // The DVD logo is rendered immediately, but remains completely still
-        // while Android opens the Activity and settles its final layout.
-        root = new FrameLayout(this);
+        // A regular Android layout: animated area plus a fixed native control row.
+        // "Variáveis" is a real native Button, not a floating bubble.
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
 
         dvdView = new DvdBounceView(this);
+        int savedSkin = preferences.getInt(PREF_LOGO_SKIN, DvdBounceView.SKIN_DVD_VIDEO);
+        dvdView.setSkin(savedSkin);
         dvdView.lockAnimation();
-        root.addView(dvdView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
+
+        LinearLayout.LayoutParams animationParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        );
+        root.addView(dvdView, animationParams);
+
+        FrameLayout controlsRow = new FrameLayout(this);
+        controlsRow.setBackgroundColor(Color.BLACK);
+        Button variablesButton = new Button(this);
+        variablesButton.setText("Variáveis");
+        variablesButton.setAllCaps(false);
+        variablesButton.setTextColor(Color.rgb(22, 139, 255));
+        variablesButton.setContentDescription("Escolher a aparência do logotipo DVD");
+        variablesButton.setOnClickListener(view -> showVariablesDialog());
+
+        FrameLayout.LayoutParams buttonParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+        );
+        controlsRow.addView(variablesButton, buttonParams);
+
+        int buttonRowHeight = dp(56);
+        root.addView(controlsRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, buttonRowHeight
         ));
 
         setContentView(root);
         applyImmersiveMode();
+    }
+
+    private void showVariablesDialog() {
+        int selectedSkin = dvdView.getSkin();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Variáveis do logotipo DVD")
+                .setSingleChoiceItems(LOGO_SKINS, selectedSkin, (popup, which) -> {
+                    dvdView.setSkin(which);
+                    preferences.edit().putInt(PREF_LOGO_SKIN, which).apply();
+                    popup.dismiss();
+                })
+                .setNegativeButton("Fechar", null)
+                .create();
+        dialog.show();
     }
 
     @Override
@@ -149,6 +204,10 @@ public final class MainActivity extends Activity {
         }
         unlockCheck = null;
         unlockCheckScheduled = false;
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     private void applyImmersiveMode() {

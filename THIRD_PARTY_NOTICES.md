@@ -31,3 +31,7 @@ SOFTWARE.
 ## DVD-Screensaver-Simulator
 
 The repository https://github.com/768ull/DVD-Screensaver-Simulator contains the user's own JavaScript implementation used as a behavioral reference. No external web page or JavaScript runtime is shipped in this Android APK.
+
+## Additional native DVD logo variants
+
+The native Android app includes three local logo presentations: "DVD Video" (the existing DVD Video vector), "DVD Classic" (DVD lettering with a disc and center hub, without the VIDEO label), and "DVD Video Alt" (DVD lettering with a separate VIDEO label below the disc). The classic and alternate arrangements are derived from the repository's already-attributed DVD vector artwork; no remote images or runtime web assets are used.

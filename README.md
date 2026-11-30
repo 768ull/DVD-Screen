@@ -6,9 +6,11 @@ Aplicativo Android nativo que reproduz o protetor de tela clássico do logotipo 
 
 - Interface 100% nativa em Java/Android (View, Canvas e VectorDrawable), sem WebView, navegador ou conteúdo remoto.
 - Orientação horizontal (paisagem fixa), tela cheia imersiva e tela mantida ligada durante a animação.
-- Animação bloqueada durante a abertura: o logotipo fica parado no centro enquanto o Android abre a tela; o movimento só é liberado automaticamente após 1,6 segundo, quando a Activity tem foco e o layout permanece estável por oito quadros. Ao sair do app, a animação pausa; ao retornar, repete a espera.\n- Fundo preto; o logotipo DVD quica nas quatro bordas e muda para uma cor viva aleatória ao colidir.
+- Animação bloqueada durante a abertura: o logotipo fica parado no centro enquanto o Android abre a tela; o movimento só é liberado automaticamente após 1,6 segundo, quando a Activity tem foco e o layout permanece estável por oito quadros. Ao sair do app, a animação pausa; ao retornar, repete a espera.
+- Fundo preto; o logotipo DVD quica nas quatro bordas e muda para uma cor viva aleatória ao colidir.
 - Movimento mais lento (70 dp/s) com passos fixos de 1/120 s; atrasos longos são descartados em vez de virarem saltos ou acelerações. A animação não consome quadros enquanto está bloqueada.
 - Logo vetorial incluído dentro do APK. O app funciona offline.
+- Botão nativo **Variáveis** em uma barra fixa na parte inferior (não flutuante). Abre um seletor nativo Android com três skins: DVD Video, DVD Clássico (sem VIDEO, com disco e furo central) e DVD Video (Alt, com VIDEO separado abaixo do disco). A escolha é salva no aparelho.
 
 ## Referências usadas
 
