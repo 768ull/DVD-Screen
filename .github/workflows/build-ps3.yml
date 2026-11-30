@@ -1,0 +1,143 @@
+name: Build DVD Screen PS3 PKG and ISO
+
+on:
+  push:
+    paths:
+      - ".github/workflows/build-ps3.yml"
+      - "ps3/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ps3:
+    name: Compile native DVD Screen for PS3 (PPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      PS3DEV: /usr/local/ps3dev
+      PSL1GHT: /usr/local/ps3dev
+      PS3DEV_BUILD_DIR: /tmp/ps3dev-build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host build and asset tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            autoconf automake bison build-essential flex git libelf-dev \
+            libgmp-dev libncurses-dev libssl-dev libtool libtool-bin \
+            pkg-config texinfo wget zlib1g-dev python3 python3-pil \
+            python-is-python3 cmake ninja-build subversion patch clang \
+            xorriso imagemagick librsvg2-bin
+
+      - name: Verify glibc required by the PS3 toolchain
+        run: |
+          ldd --version
+          getconf GNU_LIBC_VERSION
+          getconf GNU_LIBC_VERSION | grep -E '2\.(3[89]|[4-9][0-9])'
+
+      - name: Test movement logic and generate XMB assets
+        run: |
+          set -euxo pipefail
+          make -C ps3 test audit prepare-package
+          file ps3/assets/xmb/ICON0.PNG ps3/assets/xmb/PIC1.PNG
+          file ps3/assets/app/dvd_video.bmp ps3/assets/app/dvd_classic.bmp
+          test -s ps3/assets/xmb/ICON0.PNG
+          test -s ps3/assets/xmb/PIC1.PNG
+
+      - name: Build PS3DEV, PSL1GHT and SDL2 for PPU
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/ps3dev/ps3dev.git /tmp/ps3dev-src
+          cd /tmp/ps3dev-src
+          sudo -E env \
+            PS3DEV="$PS3DEV" \
+            PSL1GHT="$PSL1GHT" \
+            PS3DEV_BUILD_DIR="$PS3DEV_BUILD_DIR" \
+            ./prepare.sh
+
+          # SDL2 is built by ps3libraries stage 14. Earlier stages provide
+          # the required PPU libraries and headers.
+          sudo -E env \
+            PS3DEV="$PS3DEV" \
+            PSL1GHT="$PSL1GHT" \
+            PS3DEV_BUILD_DIR="$PS3DEV_BUILD_DIR" \
+            PS3LIBRARIES_STAGES="1 2 3 4 5 6 7 8 9 10 11 12 13 14" \
+            ./build-all.sh
+
+          echo "$PS3DEV/bin" >> "$GITHUB_PATH"
+          echo "$PS3DEV/ppu/bin" >> "$GITHUB_PATH"
+          echo "$PS3DEV/spu/bin" >> "$GITHUB_PATH"
+          echo "PS3DEV=$PS3DEV" >> "$GITHUB_ENV"
+          echo "PSL1GHT=$PSL1GHT" >> "$GITHUB_ENV"
+          echo "PS3DEV_BUILD_DIR=$PS3DEV_BUILD_DIR" >> "$GITHUB_ENV"
+          test -f "$PSL1GHT/ppu_rules"
+          test -f "$PSL1GHT/base_rules"
+          test -f "$PSL1GHT/data_rules"
+          test -x "$PS3DEV/ppu/bin/ppu-g++"
+          test -x "$PS3DEV/portlibs/ppu/bin/sdl2-config"
+
+      - name: Verify SDL2 PPU archive architecture
+        run: |
+          set -euxo pipefail
+          "$PS3DEV/portlibs/ppu/bin/sdl2-config" --version
+          test -s "$PS3DEV/portlibs/ppu/lib/libSDL2.a"
+          ARCHES="$("$PS3DEV/ppu/bin/ppu-objdump" -f "$PS3DEV/portlibs/ppu/lib/libSDL2.a" \
+            | awk -F'architecture: ' '/architecture:/ { split($2, a, ","); print a[1] }' \
+            | sort -u)"
+          printf 'SDL2 archive architectures:\n%s\n' "$ARCHES"
+          test "$ARCHES" = "powerpc:common64"
+
+      - name: Compile and package PS3 application
+        run: |
+          set -euxo pipefail
+          make -C ps3 clean
+          make -C ps3 pkg
+          test -s ps3/dvd_screen_ps3.pkg
+          test -s ps3/build/pkg/USRDIR/EBOOT.BIN
+          file ps3/dvd_screen_ps3.pkg ps3/build/pkg/USRDIR/EBOOT.BIN
+          sha256sum ps3/dvd_screen_ps3.pkg ps3/build/pkg/USRDIR/EBOOT.BIN
+
+      - name: Create data-disc ISO containing the installer
+        run: |
+          set -euxo pipefail
+          rm -rf dist
+          mkdir -p dist/DVD-Screen-PS3
+          cp ps3/dvd_screen_ps3.pkg dist/DVD-Screen-PS3/
+          cp ps3/assets/xmb/ICON0.PNG ps3/assets/xmb/PIC1.PNG dist/DVD-Screen-PS3/
+          cp ps3/README.md dist/DVD-Screen-PS3/LEIA-ME.md
+          cat > dist/DVD-Screen-PS3/ISO-INFO.txt <<'EOF'
+          DVD Screen para PlayStation 3
+          Esta e uma ISO de dados que contem o PKG instalavel.
+          A ISO nao e um disco de jogo PS3 inicializavel.
+          Instale o arquivo dvd_screen_ps3.pkg em um PS3 com CFW/HEN compativel.
+          EOF
+          xorriso -as mkisofs \
+            -iso-level 3 -R -J -V "DVD_SCREEN" \
+            -o ps3/dvd_screen_ps3.iso dist/DVD-Screen-PS3
+          test -s ps3/dvd_screen_ps3.iso
+          file ps3/dvd_screen_ps3.iso
+          sha256sum ps3/dvd_screen_ps3.iso
+
+      - name: Publish PKG and ISO as the latest GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="dvd-screen-ps3-latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag
+          fi
+          gh release create "$TAG" \
+            ps3/dvd_screen_ps3.pkg \
+            ps3/dvd_screen_ps3.iso \
+            ps3/build/pkg/USRDIR/EBOOT.BIN \
+            --title "DVD Screen para PS3 — PKG e ISO" \
+            --notes "Versao nativa PPU/SDL2. O PKG e o instalador homebrew. A ISO e uma ISO de dados com o instalador dentro; ela nao e uma ISO de jogo PS3 bootavel. Requer PS3 com CFW/HEN compativel. A compilacao passou pelos testes de movimento e verificacoes do pacote; nao houve teste em hardware PS3 nesta execucao." \
+            --latest
+          echo "Release publicada: https://github.com/768ull/DVD-Screen/releases/tag/$TAG"
