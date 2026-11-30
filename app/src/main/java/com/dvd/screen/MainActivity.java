@@ -18,7 +18,6 @@ public final class MainActivity extends Activity {
     private static final int REQUIRED_STABLE_FRAMES = 8;
     private static final String PREFS_NAME = "dvd_screen_settings";
     private static final String PREF_LOGO_SKIN = "logo_skin";
-    private static final String PREF_VARIABLE_SKIN = "variable_skin";
     private static final String PREF_BOUNCE_SCORE = "bounce_score";
     private static final String PREF_BOUNCE_SOUND_ENABLED = "bounce_sound_enabled";
     private static final String PREF_INTERACTIVE_SCORE = "interactive_score";
@@ -62,13 +61,6 @@ public final class MainActivity extends Activity {
         dvdView = new DvdBounceView(this);
         dvdView.setSkin(preferences.getInt(
                 PREF_LOGO_SKIN, DvdBounceView.SKIN_DVD_VIDEO));
-        dvdView.setVariableSkin(preferences.getString(PREF_VARIABLE_SKIN, ""));
-        dvdView.setOnVariableSkinSelectedListener(skinId -> {
-            SharedPreferences.Editor editor = preferences.edit();
-            if (skinId == null || skinId.isEmpty()) editor.remove(PREF_VARIABLE_SKIN);
-            else editor.putString(PREF_VARIABLE_SKIN, skinId);
-            editor.apply();
-        });
         dvdView.setSelectedModule(
                 preferences.getInt(PREF_ACTIVE_MODULE, DvdBounceView.MODULE_STANDARD));
         dvdView.setOnModuleSelectedListener(moduleId ->

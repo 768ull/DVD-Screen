@@ -66,15 +66,3 @@ O aplicativo possui três módulos nativos selecionáveis em Configurações →
 - **DVD Engine:** motor nativo Java/Android com passos fixos, colisões, restituição, gravidade, flutuação e interação por toque.
 
 A escolha do módulo é salva no aparelho. O APK não inclui FPGA, Quartus, player MPEG-2, decodificadores ou bibliotecas de reprodução do MiSTer; somente a lógica visual de idle logo foi reimplementada para Android.
-
-
-## Catálogo de Variáveis
-
-O botão **Variáveis** agora abre categorias para Google, Microsoft, PlayStation, Nintendo, SEGA, Blu-ray e DVD/CD. Os itens ficam em um catálogo Java local, com rolagem dentro de cada categoria e seleção persistida no aparelho. A seleção altera a logo animada sem substituir o módulo de movimento escolhido.
-
-- Google: retrato local de 199 nomes únicos entre 200 listagens públicas de apps Google LLC consultadas em novembro de 2026; um título repetido foi consolidado. Nomes, versões, disponibilidade e presença regional podem mudar.
-- Microsoft: apps móveis publicados na Play Store e produtos Windows, incluindo Windows, Windows App e Xbox.
-- Os símbolos são desenhos vetoriais simplificados, feitos pelo Canvas do aplicativo para identificação visual. Não são arquivos oficiais das empresas e não indicam parceria, certificação ou endosso.
-- O identificador Android `com.dvd.screen` e as preferências anteriores foram preservados para compatibilidade de instalação e configurações existentes.
-
-O catálogo fica embutido no APK, funciona offline e pode receber novos itens sem alterar a estrutura da interface.

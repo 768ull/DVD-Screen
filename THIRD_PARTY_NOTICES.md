@@ -42,8 +42,3 @@ The native Android app includes three local logo presentations: "DVD Video" (the
 Projeto de referência: https://github.com/owenb321/MiSTer_DVD (GPL-3.0).
 
 A implementação Android de MisterDvdModule.java reproduz o comportamento descrito publicamente em dvd/idle_logo.sv e docs/idle_screen.md: máscara monocromática, paleta de oito cores, avanço de paleta nas colisões, velocidades re sorteadas e clarão branco de canto. O código RTL Verilog, a ROM idle_logo.mem, a arte binária, o core FPGA e o player DVD não são distribuídos nem executados no APK. Referência consultada em 30 de novembro de 2026.
-
-
-## Marcas e referências visuais
-
-DVD Screen And Much More inclui nomes de produtos e desenhos vetoriais simplificados que fazem referência a Google, Microsoft, Windows, Xbox, PlayStation, Nintendo, SEGA e Blu-ray. Essas marcas pertencem aos respectivos titulares. Os desenhos incluídos no aplicativo foram criados no Canvas para identificação visual; não são arquivos oficiais de pacotes de ícones e não representam afiliação, autorização ou endosso dos titulares. Recursos oficiais de marca continuam sujeitos às diretrizes e licenças de seus proprietários.
