@@ -30,7 +30,6 @@ public final class DvdBounceView extends View {
     private static final double MAX_FRAME_DELTA_SECONDS = 1.0 / 30.0;
 
     private static final int DVD_BLUE = Color.rgb(22, 139, 255);
-    private static final int BAR_COLOR = Color.rgb(7, 10, 15);
     private static final int BUTTON_COLOR = Color.rgb(16, 25, 37);
     private static final int PANEL_COLOR = Color.rgb(15, 21, 30);
     private static final int ROW_COLOR = Color.rgb(23, 31, 43);
@@ -67,7 +66,6 @@ public final class DvdBounceView extends View {
     private float logoWidth;
     private float logoHeight;
     private float animationAreaHeight;
-    private float controlBarHeight;
     private long previousFrameNanos;
     private double frameAccumulator;
     private boolean initialized;
@@ -162,18 +160,19 @@ public final class DvdBounceView extends View {
     private void updateControlGeometry() {
         float width = getWidth();
         float height = getHeight();
-        controlBarHeight = Math.min(dp(62f), Math.max(dp(52f), height * 0.18f));
-        animationAreaHeight = Math.max(1f, height - controlBarHeight);
+        // The DVD animation now uses the whole screen; the Variaveis control
+        // became a floating circle at the top-right corner.
+        animationAreaHeight = Math.max(1f, height);
 
-        float buttonWidth = Math.min(dp(176f), Math.max(dp(132f), width - dp(40f)));
-        float buttonHeight = Math.min(dp(42f), controlBarHeight - dp(12f));
-        float centerX = width * 0.5f;
-        float centerY = animationAreaHeight + controlBarHeight * 0.5f;
+        float buttonDiameter = dp(40f);
+        float buttonMargin = dp(14f);
+        float buttonLeft = width - buttonMargin - buttonDiameter;
+        float buttonTop = buttonMargin;
         variablesButtonBounds.set(
-                centerX - buttonWidth * 0.5f,
-                centerY - buttonHeight * 0.5f,
-                centerX + buttonWidth * 0.5f,
-                centerY + buttonHeight * 0.5f
+                buttonLeft,
+                buttonTop,
+                buttonLeft + buttonDiameter,
+                buttonTop + buttonDiameter
         );
 
         float panelWidth = Math.min(dp(440f), Math.max(dp(260f), width - dp(32f)));
@@ -282,7 +281,7 @@ public final class DvdBounceView extends View {
             drawDvdLogo(canvas);
         }
 
-        drawVariablesBar(canvas);
+        drawVariablesButton(canvas);
         if (variablesPanelOpen) {
             drawVariablesPanel(canvas);
         }
@@ -310,34 +309,28 @@ public final class DvdBounceView extends View {
         }
     }
 
-    private void drawVariablesBar(Canvas canvas) {
-        uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setColor(BAR_COLOR);
-        canvas.drawRect(0f, animationAreaHeight, getWidth(), getHeight(), uiPaint);
-
-        uiPaint.setStyle(Paint.Style.STROKE);
-        uiPaint.setStrokeWidth(dp(1f));
-        uiPaint.setColor(Color.rgb(27, 42, 59));
-        canvas.drawLine(0f, animationAreaHeight, getWidth(), animationAreaHeight, uiPaint);
+    private void drawVariablesButton(Canvas canvas) {
+        float radius = variablesButtonBounds.width() * 0.5f;
+        float centerX = variablesButtonBounds.centerX();
+        float centerY = variablesButtonBounds.centerY();
 
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setColor(BUTTON_COLOR);
-        canvas.drawRoundRect(variablesButtonBounds, dp(9f), dp(9f), uiPaint);
+        canvas.drawCircle(centerX, centerY, radius, uiPaint);
 
         uiPaint.setStyle(Paint.Style.STROKE);
         uiPaint.setStrokeWidth(dp(1.2f));
         uiPaint.setColor(DVD_BLUE);
-        canvas.drawRoundRect(variablesButtonBounds, dp(9f), dp(9f), uiPaint);
+        canvas.drawCircle(centerX, centerY, radius, uiPaint);
 
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(15f));
+        uiPaint.setTextSize(dp(16f));
         uiPaint.setTextAlign(Paint.Align.CENTER);
         uiPaint.setColor(DVD_BLUE);
         Paint.FontMetrics metrics = uiPaint.getFontMetrics();
-        float textBaseline = variablesButtonBounds.centerY()
-                - (metrics.ascent + metrics.descent) * 0.5f;
-        canvas.drawText("Variáveis", variablesButtonBounds.centerX(), textBaseline, uiPaint);
+        float textBaseline = centerY - (metrics.ascent + metrics.descent) * 0.5f;
+        canvas.drawText("V", centerX, textBaseline, uiPaint);
     }
 
     private void drawVariablesPanel(Canvas canvas) {
