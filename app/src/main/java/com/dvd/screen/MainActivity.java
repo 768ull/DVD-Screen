@@ -1,37 +1,31 @@
 package com.dvd.screen;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.pm.ActivityInfo;
-import android.content.pm.PackageInfo;
-import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Point;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.Gravity;
+import android.view.Display;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
-    private static final int DVD_BLUE = Color.rgb(22, 139, 255);
-    private static final int REQUIRED_STABLE_FRAMES = 3;
+    private static final int REQUIRED_STABLE_FRAMES = 4;
+    private static final long ORIENTATION_HINT_DELAY_MS = 2500L;
 
     private FrameLayout root;
-    private boolean screenStarted;
+    private TextView orientationHint;
+    private boolean animationStarted;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        // Keep the requested landscape mode explicit before creating any app UI.
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
 
         Window window = getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -46,47 +40,110 @@ public final class MainActivity extends Activity {
             window.setAttributes(attributes);
         }
 
-        // Show only a black launch surface while Android completes the rotation.
+        // The manifest owns the fixed landscape request. Do not issue a second,
+        // sensor-dependent orientation request during Activity creation.
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         setContentView(root);
         applyImmersiveMode();
 
-        root.postOnAnimation(() -> waitForStableLandscape(root, 0, 0, 0));
+        final FrameLayout launchRoot = root;
+        launchRoot.postOnAnimation(() -> waitForLandscapeSurface(
+                launchRoot, 0, 0, 0));
+
+        launchRoot.postDelayed(() -> {
+            if (!animationStarted && launchRoot == root && !isFinishing()) {
+                showOrientationHint(launchRoot);
+            }
+        }, ORIENTATION_HINT_DELAY_MS);
     }
 
-    private void waitForStableLandscape(
+    private void waitForLandscapeSurface(
             FrameLayout launchRoot, int previousWidth, int previousHeight, int stableFrames) {
-        if (isFinishing() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1
-                && isDestroyed()) || launchRoot != root || screenStarted) {
+        if (isFinishing() || launchRoot != root || animationStarted) {
             return;
         }
 
         int width = launchRoot.getWidth();
         int height = launchRoot.getHeight();
+        boolean landscapeReady = isActuallyLandscape(launchRoot, width, height);
 
-        int nextStableFrames = 0;
-        if (width > 0 && height > 0 && width > height
-                && width == previousWidth && height == previousHeight) {
-            nextStableFrames = stableFrames + 1;
+        if (!landscapeReady) {
+            launchRoot.postOnAnimation(
+                    () -> waitForLandscapeSurface(launchRoot, 0, 0, 0));
+            return;
         }
+
+        int nextStableFrames = (width == previousWidth && height == previousHeight)
+                ? stableFrames + 1 : 1;
 
         if (nextStableFrames >= REQUIRED_STABLE_FRAMES) {
-            showMainScreen(launchRoot);
+            startAnimation(launchRoot);
             return;
         }
 
-        // Do not draw the logo or controls into a portrait/intermediate layout.
         final int framesForNextCheck = nextStableFrames;
         launchRoot.postOnAnimation(
-                () -> waitForStableLandscape(launchRoot, width, height, framesForNextCheck));
+                () -> waitForLandscapeSurface(
+                        launchRoot, width, height, framesForNextCheck));
     }
 
-    private void showMainScreen(FrameLayout launchRoot) {
-        if (screenStarted || launchRoot != root) {
+    private boolean isActuallyLandscape(View view, int width, int height) {
+        if (width <= height
+                || getResources().getConfiguration().orientation
+                != Configuration.ORIENTATION_LANDSCAPE) {
+            return false;
+        }
+
+        Display display = getWindowManager().getDefaultDisplay();
+        int rotation = display.getRotation();
+        boolean displayRotatedSideways =
+                rotation == SurfaceRotation.ROTATION_90
+                        || rotation == SurfaceRotation.ROTATION_270;
+
+        Point realDisplaySize = new Point();
+        display.getRealSize(realDisplaySize);
+        boolean naturallyLandscapeDisplay =
+                realDisplaySize.x > realDisplaySize.y;
+
+        // On a portrait-natural phone the display must really reach 90/270
+        // degrees. The second condition also supports devices whose natural
+        // orientation is landscape.
+        return displayRotatedSideways || naturallyLandscapeDisplay;
+    }
+
+    private void showOrientationHint(FrameLayout launchRoot) {
+        if (animationStarted || orientationHint != null || launchRoot != root) {
             return;
         }
-        screenStarted = true;
+
+        orientationHint = new TextView(this);
+        orientationHint.setText("Coloque o telefone na horizontal para iniciar");
+        orientationHint.setTextColor(Color.WHITE);
+        orientationHint.setTextSize(15f);
+        orientationHint.setGravity(android.view.Gravity.CENTER);
+        orientationHint.setPadding(dp(24), dp(18), dp(24), dp(18));
+        orientationHint.setBackgroundColor(Color.rgb(18, 18, 18));
+
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER
+        );
+        params.setMargins(dp(28), 0, dp(28), 0);
+        launchRoot.addView(orientationHint, params);
+    }
+
+    private void startAnimation(FrameLayout launchRoot) {
+        if (animationStarted || launchRoot != root) {
+            return;
+        }
+        animationStarted = true;
+
+        if (orientationHint != null) {
+            launchRoot.removeView(orientationHint);
+            orientationHint = null;
+        }
 
         DvdBounceView animation = new DvdBounceView(this);
         launchRoot.addView(animation, new FrameLayout.LayoutParams(
@@ -94,77 +151,7 @@ public final class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        Button versionsButton = new Button(this);
-        versionsButton.setText("Versões");
-        versionsButton.setAllCaps(false);
-        versionsButton.setTextColor(DVD_BLUE);
-        versionsButton.setTextSize(14f);
-        versionsButton.setBackgroundTintList(
-                ColorStateList.valueOf(Color.argb(225, 24, 29, 37))
-        );
-        versionsButton.setMinWidth(0);
-        versionsButton.setMinimumWidth(0);
-        versionsButton.setMinHeight(0);
-        versionsButton.setMinimumHeight(0);
-        versionsButton.setPadding(dp(18), dp(8), dp(18), dp(8));
-        versionsButton.setElevation(dp(8));
-        versionsButton.setContentDescription("Abrir informações e histórico de versões");
-        versionsButton.setOnClickListener(view -> showVersionsDialog());
-
-        FrameLayout.LayoutParams buttonParams = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.END
-        );
-        buttonParams.setMargins(0, 0, dp(20), dp(20));
-        launchRoot.addView(versionsButton, buttonParams);
-
         applyImmersiveMode();
-    }
-
-    private void showVersionsDialog() {
-        String versionName = "desconhecida";
-        long versionCode = 0L;
-
-        try {
-            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            if (info.versionName != null) {
-                versionName = info.versionName;
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                versionCode = info.getLongVersionCode();
-            } else {
-                versionCode = info.versionCode;
-            }
-        } catch (Exception ignored) {
-            // Keep the fallback values if package metadata cannot be read.
-        }
-
-        String details =
-                "Versão instalada: " + versionName
-                + "\nCódigo da versão: " + versionCode
-                + "\n\nHistórico"
-                + "\n• " + versionName + " — Botão nativo Versões e abertura estabilizada."
-                + "\n• 1.6.0 — Ícone DVD azul com margens adaptativas."
-                + "\n\nAs próximas versões serão exibidas aqui após a atualização do aplicativo.";
-
-        TextView message = new TextView(this);
-        message.setText(details);
-        message.setTextColor(Color.DKGRAY);
-        message.setTextSize(16f);
-        message.setLineSpacing(dp(3), 1f);
-        message.setPadding(dp(22), dp(8), dp(22), dp(8));
-
-        ScrollView scrollView = new ScrollView(this);
-        scrollView.addView(message);
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Versões do DVD Screen")
-                .setView(scrollView)
-                .setPositiveButton("Fechar", null)
-                .create();
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(DVD_BLUE);
     }
 
     private int dp(float value) {
@@ -202,5 +189,12 @@ public final class MainActivity extends Activity {
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                         | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         );
+    }
+
+    private static final class SurfaceRotation {
+        static final int ROTATION_90 = 1;
+        static final int ROTATION_270 = 3;
+
+        private SurfaceRotation() {}
     }
 }
