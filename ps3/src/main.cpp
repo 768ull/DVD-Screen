@@ -35,16 +35,18 @@ FILE* g_logFile = NULL;
 void logMessage(const char* format, ...) {
     va_list args;
     va_start(args, format);
-    std::vfprintf(stdout, format, args);
+
+    va_list stdoutArgs;
+    va_copy(stdoutArgs, args);
+    std::vfprintf(stdout, format, stdoutArgs);
     std::fprintf(stdout, "\n");
     std::fflush(stdout);
+    va_end(stdoutArgs);
+
     if (g_logFile != NULL) {
-        va_list fileArgs;
-        va_copy(fileArgs, args);
-        std::vfprintf(g_logFile, format, fileArgs);
+        std::vfprintf(g_logFile, format, args);
         std::fprintf(g_logFile, "\n");
         std::fflush(g_logFile);
-        va_end(fileArgs);
     }
     va_end(args);
 }
