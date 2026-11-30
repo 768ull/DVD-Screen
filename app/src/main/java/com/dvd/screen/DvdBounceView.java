@@ -74,6 +74,10 @@ public final class DvdBounceView extends View {
 
     private float x;
     private float y;
+    private float previousX;
+    private float previousY;
+    private float renderX;
+    private float renderY;
     private float velocityX;
     private float velocityY;
     private float logoWidth;
@@ -191,6 +195,10 @@ public final class DvdBounceView extends View {
             updateLogoDimensions(getWidth(), (int) (animationAreaHeight - animationAreaTop));
             x = clamp(x, 0f, Math.max(0f, getWidth() - logoWidth));
             y = clamp(y, animationAreaTop, Math.max(animationAreaTop, animationAreaHeight - logoHeight));
+            previousX = x;
+            previousY = y;
+            renderX = x;
+            renderY = y;
         }
         invalidate();
     }
@@ -283,6 +291,10 @@ public final class DvdBounceView extends View {
         float availableY = Math.max(0f, height - animationAreaTop - logoHeight);
         x = availableX == 0f ? 0f : random.nextFloat() * availableX;
         y = animationAreaTop + (availableY == 0f ? 0f : random.nextFloat() * availableY);
+        previousX = x;
+        previousY = y;
+        renderX = x;
+        renderY = y;
 
         float speed = SPEED_DP_PER_SECOND * getResources().getDisplayMetrics().density;
         velocityX = speed;
@@ -346,20 +358,23 @@ public final class DvdBounceView extends View {
     }
 
     private void drawDvdLogo(Canvas canvas) {
-        int left = Math.round(x);
-        int top = Math.round(y);
-        int right = left + Math.round(logoWidth);
-
         float graphicHeight = logoWidth / LOGO_ASPECT_RATIO;
-        int bottom = top + Math.round(graphicHeight);
-        logo.setBounds(left, top, right, bottom);
+        int drawWidth = Math.max(1, Math.round(logoWidth));
+        int drawHeight = Math.max(1, Math.round(graphicHeight));
+
+        // Keep the drawable in local integer bounds, but place it on the canvas
+        // with fractional coordinates so it moves smoothly between physical pixels.
+        int saveCount = canvas.save();
+        canvas.translate(renderX, renderY);
+        logo.setBounds(0, 0, drawWidth, drawHeight);
         logo.draw(canvas);
+        canvas.restoreToCount(saveCount);
 
         if (skin == SKIN_DVD_VIDEO_ALT) {
             logoTextPaint.setColor(logoColor);
             logoTextPaint.setTextSize(Math.max(dp(9f), logoWidth * 0.055f));
-            float baseline = y + logoHeight - dp(3f);
-            canvas.drawText("VIDEO", x + logoWidth * 0.5f, baseline, logoTextPaint);
+            float baseline = renderY + logoHeight - dp(3f);
+            canvas.drawText("VIDEO", renderX + logoWidth * 0.5f, baseline, logoTextPaint);
         }
     }
 
@@ -764,9 +779,17 @@ public final class DvdBounceView extends View {
         frameAccumulator += deltaSeconds;
 
         while (frameAccumulator >= FIXED_STEP_SECONDS) {
+            previousX = x;
+            previousY = y;
             updatePosition((float) FIXED_STEP_SECONDS);
             frameAccumulator -= FIXED_STEP_SECONDS;
         }
+
+        // Render between the previous and current physics states. This removes
+        // uneven motion on screens whose refresh rate is not 120 Hz.
+        float alpha = (float) (frameAccumulator / FIXED_STEP_SECONDS);
+        renderX = previousX + (x - previousX) * alpha;
+        renderY = previousY + (y - previousY) * alpha;
     }
 
     private void updatePosition(float deltaSeconds) {
