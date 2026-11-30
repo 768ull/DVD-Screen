@@ -11,15 +11,24 @@ import android.graphics.Shader;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
 
+import org.dyn4j.dynamics.Body;
+import org.dyn4j.dynamics.BodyFixture;
+import org.dyn4j.dynamics.ContinuousDetectionMode;
+import org.dyn4j.dynamics.MassType;
+import org.dyn4j.dynamics.joint.AngleJoint;
+import org.dyn4j.geometry.Geometry;
+import org.dyn4j.world.World;
+
 import java.util.ArrayList;
-import java.util.Comparator;
 
 /**
- * Native 2D side-view CD/DVD stacking game.
+ * Native Android side-view CD/DVD stacking game.
  *
- * Media are intentionally rendered only as thin horizontal side profiles.
- * Rotation is clamped to a small angle so no disc can ever stand upright or
- * turn into a front-facing circular sprite.
+ * dyn4j supplies rigid-body dynamics and collision resolution only. Android
+ * Canvas remains responsible for all drawing and the game remains fully local.
+ * The angle joint keeps media horizontal enough to preserve the side-profile
+ * presentation while leaving every disc free to translate, slide, collide,
+ * and fall.
  */
 final class CdDvdTowerGame {
     static final int ACTION_NONE = 0;
@@ -27,9 +36,20 @@ final class CdDvdTowerGame {
 
     private static final int TYPE_CD = 0;
     private static final int TYPE_DVD = 1;
-    private static final float MAX_ANGLE_RADIANS = 0.22f;
+
     private static final double FIXED_STEP = 1.0 / 120.0;
-    private static final float GRAVITY_DP = 4400f;
+    private static final double MAX_FRAME_DELTA = 0.05;
+    private static final int MAX_STEPS_PER_FRAME = 8;
+
+    // The media are rendered from the side, so their rotation is limited to
+    // about 12.6 degrees. AngleJoint enforces this inside the physics solver.
+    private static final double MAX_ANGLE_RADIANS = 0.22;
+
+    // Physics dimensions use meters; the screen remains measured in pixels.
+    private static final float DP_PER_METER = 100f;
+    private static final double GRAVITY_METERS = 9.81;
+    private static final double DISC_FRICTION = 0.88;
+    private static final double DISC_RESTITUTION = 0.025;
 
     private final Context context;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -41,7 +61,12 @@ final class CdDvdTowerGame {
     private final ArrayList<Disc> discs = new ArrayList<>();
 
     private ToneGenerator toneGenerator;
+    private World<Body> physicsWorld;
+    private Body platformBody;
+    private Body rotationReferenceBody;
+
     private float density = 1f;
+    private float pixelsPerMeter = 100f;
     private float viewWidth;
     private float viewHeight;
     private float floorY;
@@ -51,14 +76,16 @@ final class CdDvdTowerGame {
     private float platformRight;
     private float horizontalSpeed;
     private float movingDirection = 1f;
-    private float accumulator;
+    private double accumulator;
     private long previousFrameNanos;
+
     private int score;
     private int bestScore;
     private int placedCount;
     private int spawnSequence;
     private int cdLives = 2;
     private int dvdLives = 2;
+
     private boolean started;
     private boolean gameOver;
     private Disc movingDisc;
@@ -74,16 +101,19 @@ final class CdDvdTowerGame {
 
     void start(int width, int height, float screenDensity) {
         density = Math.max(0.75f, screenDensity);
+        pixelsPerMeter = dp(DP_PER_METER);
         viewWidth = Math.max(1f, width);
         viewHeight = Math.max(1f, height);
         floorY = viewHeight - dp(48f);
+
         float platformWidth = Math.min(dp(190f), Math.max(dp(138f), viewWidth * 0.50f));
         platformWidth = Math.min(platformWidth, Math.max(dp(80f), viewWidth - dp(24f)));
         platformLeft = (viewWidth - platformWidth) * 0.5f;
         platformRight = platformLeft + platformWidth;
+
         cameraOffset = 0f;
         cameraTarget = 0f;
-        accumulator = 0f;
+        accumulator = 0.0;
         previousFrameNanos = 0L;
         score = 0;
         placedCount = 0;
@@ -92,12 +122,53 @@ final class CdDvdTowerGame {
         dvdLives = 2;
         gameOver = false;
         discs.clear();
+        movingDisc = null;
         fallingDisc = null;
+
         bestScore = context.getSharedPreferences(
                 "dvd_screen_settings", Context.MODE_PRIVATE)
                 .getInt("cd_dvd_tower_best", 0);
+
+        createPhysicsWorld();
         spawnMovingDisc();
         started = true;
+    }
+
+    private void createPhysicsWorld() {
+        physicsWorld = new World<>();
+        physicsWorld.setGravity(0.0, -GRAVITY_METERS);
+
+        physicsWorld.getSettings().setStepFrequency(FIXED_STEP);
+        physicsWorld.getSettings().setVelocityConstraintSolverIterations(16);
+        physicsWorld.getSettings().setPositionConstraintSolverIterations(10);
+        physicsWorld.getSettings().setContinuousDetectionMode(
+                ContinuousDetectionMode.BULLETS_ONLY);
+        physicsWorld.getSettings().setAtRestDetectionEnabled(true);
+        physicsWorld.getSettings().setMinimumAtRestTime(0.28);
+        physicsWorld.getSettings().setMaximumAtRestLinearVelocity(0.035);
+        physicsWorld.getSettings().setMaximumAtRestAngularVelocity(0.045);
+
+        // Narrow static pedestal. Its top surface is physics y = 0.
+        platformBody = new Body();
+        BodyFixture platformFixture = platformBody.addFixture(
+                Geometry.createRectangle(
+                        (platformRight - platformLeft) / pixelsPerMeter,
+                        dp(15f) / pixelsPerMeter));
+        platformFixture.setFriction(0.96);
+        platformFixture.setRestitution(0.015);
+        platformBody.setMass(MassType.INFINITE);
+        platformBody.translate(
+                (platformLeft + platformRight) * 0.5f / pixelsPerMeter,
+                -dp(7.5f) / pixelsPerMeter);
+        physicsWorld.addBody(platformBody);
+
+        // This off-screen static reference is used only by AngleJoint. The
+        // joint limits rotation but does not constrain a disc's translation.
+        rotationReferenceBody = new Body();
+        rotationReferenceBody.addFixture(Geometry.createRectangle(0.08, 0.08));
+        rotationReferenceBody.setMass(MassType.INFINITE);
+        rotationReferenceBody.translate(-100.0, 100.0);
+        physicsWorld.addBody(rotationReferenceBody);
     }
 
     boolean isGameOver() {
@@ -146,13 +217,17 @@ final class CdDvdTowerGame {
         if (previousFrameNanos == 0L) {
             previousFrameNanos = now;
         } else if (!gameOver) {
-            double delta = Math.min(0.05,
+            double delta = Math.min(MAX_FRAME_DELTA,
                     Math.max(0.0, (now - previousFrameNanos) / 1_000_000_000.0));
             previousFrameNanos = now;
             accumulator += delta;
-            while (accumulator >= FIXED_STEP) {
-                step((float) FIXED_STEP);
+
+            int steps = 0;
+            while (accumulator >= FIXED_STEP
+                    && steps < MAX_STEPS_PER_FRAME && !gameOver) {
+                stepPhysics();
                 accumulator -= FIXED_STEP;
+                steps++;
             }
         } else {
             previousFrameNanos = now;
@@ -176,13 +251,13 @@ final class CdDvdTowerGame {
         }
     }
 
-    private void step(float dt) {
+    private void stepPhysics() {
         if (movingDisc != null && fallingDisc == null) {
-            float top = getTowerTop();
-            movingDisc.y = top - dp(64f);
+            movingDisc.y = getTowerTop() - dp(64f);
             horizontalSpeed = dp(165f + Math.min(255f, placedCount * 9f));
+
             float half = movingDisc.width * 0.5f;
-            movingDisc.x += movingDirection * horizontalSpeed * dt;
+            movingDisc.x += movingDirection * horizontalSpeed * (float) FIXED_STEP;
             if (movingDisc.x < half + dp(12f)) {
                 movingDisc.x = half + dp(12f);
                 movingDirection = 1f;
@@ -191,142 +266,107 @@ final class CdDvdTowerGame {
                 movingDirection = -1f;
             }
         }
-        if (discs.isEmpty()) return;
+
+        // dyn4j calculates gravity, angular motion, friction, restitution,
+        // contact manifolds, stacking constraints and continuous collisions.
+        physicsWorld.step(1);
+        synchronizeDiscTransforms();
+        removeFallenDiscs();
+
+        if (gameOver) {
+            return;
+        }
+
+        // A new turn begins only after the physical body has settled naturally.
+        // A body that slides or tips stays dynamic and can still fall away.
+        if (fallingDisc != null && fallingDisc.body.isAtRest()) {
+            Disc landed = fallingDisc;
+            fallingDisc = null;
+            landed.landed = true;
+            recordSuccessfulStack(landed, findSupportCenter(landed));
+            playTone(ToneGenerator.TONE_PROP_ACK, 80);
+        }
+
+        if (movingDisc == null && fallingDisc == null && !gameOver) {
+            spawnMovingDisc();
+        }
+    }
+
+    private void synchronizeDiscTransforms() {
         for (Disc disc : discs) {
-            // Once a medium has landed, it becomes a fixed support surface.
-            // Settled media no longer receive gravity, drift, or angular jitter.
-            if (disc.landed && disc.supported) {
-                disc.previousY = disc.y;
-                disc.velocityX = 0f;
-                disc.velocityY = 0f;
-                disc.angularVelocity = 0f;
+            if (disc.body == null) {
                 continue;
             }
-            disc.previousY = disc.y;
-            disc.velocityY = Math.min(dp(1900f), disc.velocityY + dp(GRAVITY_DP) * dt);
-            disc.x += disc.velocityX * dt;
-            disc.y += disc.velocityY * dt;
-            disc.angle += disc.angularVelocity * dt;
-            if (disc.angle > MAX_ANGLE_RADIANS) {
-                disc.angle = MAX_ANGLE_RADIANS;
-                disc.angularVelocity = 0f;
-            } else if (disc.angle < -MAX_ANGLE_RADIANS) {
-                disc.angle = -MAX_ANGLE_RADIANS;
-                disc.angularVelocity = 0f;
-            }
-            disc.angularVelocity *= Math.pow(0.72f, dt * 60f);
-            disc.velocityX *= Math.pow(0.998f, dt * 60f);
+            disc.x = (float) (disc.body.getTransform().getTranslationX()
+                    * pixelsPerMeter);
+            disc.y = floorY - (float) (disc.body.getTransform().getTranslationY()
+                    * pixelsPerMeter);
+            // Physics y points up; Android Canvas y points down.
+            disc.angle = (float) -disc.body.getTransform().getRotationAngle();
         }
-        discs.sort(Comparator.comparingDouble((Disc item) -> item.y).reversed());
+    }
+
+    private void removeFallenDiscs() {
         for (int i = 0; i < discs.size();) {
             Disc disc = discs.get(i);
-            resolveSupport(disc, dt);
             if (hasFallenOut(disc)) {
+                removeDiscFromWorld(disc);
                 discs.remove(i);
+                if (disc == fallingDisc) {
+                    fallingDisc = null;
+                }
                 loseLifeFor(disc);
-                if (gameOver) return;
+                if (gameOver) {
+                    return;
+                }
             } else {
                 i++;
             }
         }
-        if (!gameOver && movingDisc == null && fallingDisc == null) spawnMovingDisc();
     }
 
-    private void resolveSupport(Disc disc, float dt) {
-        float halfWidth = extentX(disc);
-        float halfHeight = extentY(disc);
-        float oldBottom = disc.previousY + halfHeight;
-        float bottom = disc.y + halfHeight;
-        float supportTop = Float.POSITIVE_INFINITY;
-        float supportCenter = (platformLeft + platformRight) * 0.5f;
-        float scoreCenter = supportCenter;
-        float overlapLeft = Math.max(disc.x - halfWidth, platformLeft);
-        float overlapRight = Math.min(disc.x + halfWidth, platformRight);
+    private void removeDiscFromWorld(Disc disc) {
+        if (disc.angleJoint != null) {
+            physicsWorld.removeJoint(disc.angleJoint);
+            disc.angleJoint = null;
+        }
+        if (disc.body != null) {
+            physicsWorld.removeBody(disc.body);
+            disc.body = null;
+        }
+    }
 
-        // Swept contact: detect the whole segment travelled this frame. This
-        // prevents a fast disc from passing through a thin platform or stack.
-        boolean platformCrossing = disc.velocityY >= 0f
-                && oldBottom <= floorY + dp(1f) && bottom >= floorY;
-        boolean platformResting = disc.supported
-                && Math.abs(bottom - floorY) <= dp(5f);
-        if (overlapRight - overlapLeft > dp(2f)
-                && (platformCrossing || platformResting)) {
-            supportTop = floorY;
-            supportCenter = (platformLeft + platformRight) * 0.5f;
-            scoreCenter = supportCenter;
+    private float findSupportCenter(Disc disc) {
+        float bottom = disc.y + extentY(disc);
+        float bestGap = Float.POSITIVE_INFINITY;
+        float supportCenter = (platformLeft + platformRight) * 0.5f;
+
+        float platformOverlap = Math.min(disc.x + extentX(disc), platformRight)
+                - Math.max(disc.x - extentX(disc), platformLeft);
+        float platformGap = Math.abs(bottom - floorY);
+        if (platformOverlap > dp(2f)) {
+            bestGap = platformGap;
         }
 
         for (Disc lower : discs) {
-            if (lower == disc || lower.y <= disc.y + dp(2f)) {
+            if (lower == disc || lower.y <= disc.y) {
                 continue;
             }
-            float lowerHalfWidth = extentX(lower);
-            float lowerHalfHeight = extentY(lower);
-            float left = Math.max(disc.x - halfWidth, lower.x - lowerHalfWidth);
-            float right = Math.min(disc.x + halfWidth, lower.x + lowerHalfWidth);
-            if (right - left <= dp(2f)) {
+            float lowerTop = lower.y - extentY(lower);
+            float overlap = Math.min(disc.x + extentX(disc),
+                    lower.x + extentX(lower))
+                    - Math.max(disc.x - extentX(disc),
+                    lower.x - extentX(lower));
+            if (overlap <= dp(2f)) {
                 continue;
             }
-
-            float top = lower.y - lowerHalfHeight;
-            boolean crossing = disc.velocityY >= 0f
-                    && oldBottom <= top + dp(1f) && bottom >= top;
-            boolean resting = disc.supported && Math.abs(bottom - top) <= dp(5f);
-            if ((crossing || resting) && top < supportTop
-                    && top >= disc.y - dp(2f)) {
-                supportTop = top;
-                overlapLeft = left;
-                overlapRight = right;
+            float gap = Math.abs(bottom - lowerTop);
+            if (gap < bestGap) {
+                bestGap = gap;
                 supportCenter = lower.x;
-                scoreCenter = lower.x;
             }
         }
-
-        if (supportTop == Float.POSITIVE_INFINITY) {
-            disc.supported = false;
-            return;
-        }
-
-        float overlap = Math.max(0f, overlapRight - overlapLeft);
-        float supportRatio = clamp(overlap / Math.max(dp(1f), disc.width), 0f, 1f);
-        // A tiny edge contact is not a valid stack: let that disc keep falling.
-        if (supportRatio < 0.52f) {
-            disc.supported = false;
-            return;
-        }
-
-        boolean firstContact = !disc.supported;
-        float originalOffset = disc.x - supportCenter;
-
-        // Count the placement before the small visual alignment correction so
-        // the score still reflects how accurately the player released it.
-        if (!disc.landed) {
-            disc.landed = true;
-            if (disc == fallingDisc) {
-                recordSuccessfulStack(disc, scoreCenter);
-            }
-        }
-
-        // A nearly centered placement is seated flush. Crucially, the impact
-        // is absorbed by the new disc; it never pushes or twists lower media.
-        if (firstContact && Math.abs(originalOffset) <= disc.width * 0.16f) {
-            disc.x = supportCenter;
-            disc.angle = 0f;
-        }
-
-        disc.supported = true;
-        disc.y = supportTop - extentY(disc);
-        disc.velocityX = 0f;
-        disc.velocityY = 0f;
-        disc.angularVelocity = 0f;
-
-        if (disc == fallingDisc) {
-            fallingDisc = null;
-            if (!gameOver) {
-                spawnMovingDisc();
-            }
-            playTone(ToneGenerator.TONE_PROP_ACK, 80);
-        }
+        return supportCenter;
     }
 
     private void recordSuccessfulStack(Disc disc, float supportCenter) {
@@ -349,33 +389,44 @@ final class CdDvdTowerGame {
         float halfHeight = extentY(disc);
         return disc.x + halfWidth < -dp(24f)
                 || disc.x - halfWidth > viewWidth + dp(24f)
-                || disc.y - halfHeight > floorY + dp(48f);
+                || disc.y - halfHeight > floorY + dp(58f);
     }
 
     private void loseLifeFor(Disc disc) {
-        if (disc == fallingDisc) fallingDisc = null;
+        if (disc == fallingDisc) {
+            fallingDisc = null;
+        }
         if (disc.type == TYPE_CD) {
             cdLives = Math.max(0, cdLives - 1);
         } else {
             dvdLives = Math.max(0, dvdLives - 1);
         }
         playTone(ToneGenerator.TONE_PROP_NACK, 155);
-        if (cdLives + dvdLives == 0) finishGame();
+        if (cdLives + dvdLives == 0) {
+            finishGame();
+        }
     }
 
     private void finishGame() {
-        if (gameOver) return;
+        if (gameOver) {
+            return;
+        }
         gameOver = true;
         movingDisc = null;
         fallingDisc = null;
-        if (score > bestScore) bestScore = score;
+        if (score > bestScore) {
+            bestScore = score;
+        }
         context.getSharedPreferences("dvd_screen_settings", Context.MODE_PRIVATE).edit()
-                .putInt("cd_dvd_tower_best", bestScore).apply();
+                .putInt("cd_dvd_tower_best", bestScore)
+                .apply();
         playTone(ToneGenerator.TONE_PROP_NACK, 260);
     }
 
     private void spawnMovingDisc() {
-        if (gameOver) return;
+        if (gameOver) {
+            return;
+        }
         int sequence = spawnSequence++;
         int type = (sequence % 2 == 0) ? TYPE_CD : TYPE_DVD;
         float width = Math.max(dp(76f), Math.min(dp(124f), viewWidth * 0.30f));
@@ -385,20 +436,50 @@ final class CdDvdTowerGame {
         float startX = movingDirection > 0f
                 ? half + dp(12f) : viewWidth - half - dp(12f);
         movingDisc = new Disc(type, startX, getTowerTop() - dp(64f),
-                width, thickness, type == TYPE_CD ? 0.88f : 1.0f);
+                width, thickness);
     }
 
     private void dropMovingDisc() {
         if (movingDisc == null || fallingDisc != null || gameOver) {
             return;
         }
-        fallingDisc = movingDisc;
+
+        Disc dropped = movingDisc;
         movingDisc = null;
-        fallingDisc.velocityX = 0f;
-        fallingDisc.velocityY = dp(24f);
-        fallingDisc.landed = false;
-        fallingDisc.supported = false;
-        discs.add(fallingDisc);
+
+        Body body = new Body();
+        double widthMeters = dropped.width / pixelsPerMeter;
+        double thicknessMeters = dropped.thickness / pixelsPerMeter;
+        double massDensity = dropped.type == TYPE_CD ? 5.2 : 5.9;
+
+        BodyFixture fixture = body.addFixture(
+                Geometry.createRectangle(widthMeters, thicknessMeters),
+                massDensity,
+                DISC_FRICTION,
+                DISC_RESTITUTION);
+        fixture.setRestitutionVelocity(0.30);
+
+        body.setMass(MassType.NORMAL);
+        body.setLinearDamping(0.10);
+        body.setAngularDamping(0.85);
+        body.setAtRestDetectionEnabled(true);
+        body.setBullet(true);
+        body.translate(
+                dropped.x / pixelsPerMeter,
+                (floorY - dropped.y) / pixelsPerMeter);
+        body.setAtRest(false);
+
+        AngleJoint<Body> tiltLimit = new AngleJoint<>(rotationReferenceBody, body);
+        tiltLimit.setLimitsEnabled(-MAX_ANGLE_RADIANS, MAX_ANGLE_RADIANS);
+
+        physicsWorld.addBody(body);
+        physicsWorld.addJoint(tiltLimit);
+
+        dropped.body = body;
+        dropped.angleJoint = tiltLimit;
+        dropped.landed = false;
+        fallingDisc = dropped;
+        discs.add(dropped);
     }
 
     private float getTowerTop() {
@@ -520,7 +601,7 @@ final class CdDvdTowerGame {
                     halfWidth - dp(8f), halfHeight - dp(1.1f), paint);
         }
 
-        // The center hole is a small side-profile recess, never a face-on circle.
+        // Recess detail on the side profile; never a face-on circle.
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(1.2f));
         paint.setColor(Color.argb(220, 28, 36, 48));
@@ -580,7 +661,8 @@ final class CdDvdTowerGame {
             textPaint.setTextSize(dp(9f));
             textPaint.setColor(Color.rgb(226, 237, 249));
             String prompt = fallingDisc == null
-                    ? "TOQUE PARA SOLTAR  •  ESPAÇO" : "AGUARDE O DISCO ENCAIXAR";
+                    ? "TOQUE PARA SOLTAR  •  ESPAÇO"
+                    : "AGUARDE A FÍSICA ESTABILIZAR";
             canvas.drawText(prompt, dropBounds.centerX(), dropBounds.centerY() + dp(3f), textPaint);
         }
         textPaint.setTextAlign(Paint.Align.RIGHT);
@@ -591,9 +673,15 @@ final class CdDvdTowerGame {
 
     private String buildLifeSymbols() {
         StringBuilder symbols = new StringBuilder();
-        for (int i = 0; i < dvdLives; i++) symbols.append("📀");
-        if (dvdLives > 0 && cdLives > 0) symbols.append("  ");
-        for (int i = 0; i < cdLives; i++) symbols.append("💿");
+        for (int i = 0; i < dvdLives; i++) {
+            symbols.append("📀");
+        }
+        if (dvdLives > 0 && cdLives > 0) {
+            symbols.append("  ");
+        }
+        for (int i = 0; i < cdLives; i++) {
+            symbols.append("💿");
+        }
         return symbols.toString();
     }
 
@@ -654,6 +742,11 @@ final class CdDvdTowerGame {
             toneGenerator.release();
             toneGenerator = null;
         }
+        if (physicsWorld != null) {
+            physicsWorld.removeAllBodiesAndJoints();
+            physicsWorld = null;
+        }
+        started = false;
     }
 
     private float dp(float value) {
@@ -668,25 +761,19 @@ final class CdDvdTowerGame {
         final int type;
         final float width;
         final float thickness;
-        final float mass;
         float x;
         float y;
-        float previousY;
-        float velocityX;
-        float velocityY;
         float angle;
-        float angularVelocity;
         boolean landed;
-        boolean supported;
+        Body body;
+        AngleJoint<Body> angleJoint;
 
-        Disc(int type, float x, float y, float width, float thickness, float mass) {
+        Disc(int type, float x, float y, float width, float thickness) {
             this.type = type;
             this.x = x;
             this.y = y;
-            previousY = y;
             this.width = width;
             this.thickness = thickness;
-            this.mass = mass;
         }
     }
 }

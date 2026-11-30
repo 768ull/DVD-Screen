@@ -34,3 +34,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+
+dependencies {
+    // Physics simulation used only by the native CD/DVD stacking minigame.
+    implementation "org.dyn4j:dyn4j:6.0.0"
+}

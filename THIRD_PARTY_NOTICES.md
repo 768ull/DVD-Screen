@@ -42,3 +42,43 @@ The native Android app includes three local logo presentations: "DVD Video" (the
 Projeto de referência: https://github.com/owenb321/MiSTer_DVD (GPL-3.0).
 
 A implementação Android de MisterDvdModule.java reproduz o comportamento descrito publicamente em dvd/idle_logo.sv e docs/idle_screen.md: máscara monocromática, paleta de oito cores, avanço de paleta nas colisões, velocidades re sorteadas e clarão branco de canto. O código RTL Verilog, a ROM idle_logo.mem, a arte binária, o core FPGA e o player DVD não são distribuídos nem executados no APK. Referência consultada em 30 de novembro de 2026.
+
+
+## dyn4j 6.0.0 — motor de física 2D do minigame Torre CD/DVD
+
+Projeto: https://github.com/dyn4j/dyn4j  
+Artefato: org.dyn4j:dyn4j:6.0.0  
+Licença: BSD 3-Clause  
+Copyright (c) 2010-2026, William Bittle
+
+A biblioteca dyn4j é incluída no APK e utilizada somente para a simulação de corpos rígidos e colisões do minigame de empilhamento. A renderização e a interface continuam implementadas com o Canvas nativo do Android.
+
+BSD 3-Clause License
+
+Copyright (c) 2010-2026, William Bittle
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the copyright holder nor the names of its
+  contributors may be used to endorse or promote products derived from this
+  software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
