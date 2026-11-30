@@ -14,7 +14,7 @@ import android.media.ToneGenerator;
 import org.dyn4j.dynamics.Body;
 import org.dyn4j.dynamics.BodyFixture;
 import org.dyn4j.dynamics.ContinuousDetectionMode;
-import org.dyn4j.dynamics.MassType;
+import org.dyn4j.geometry.MassType;
 import org.dyn4j.dynamics.joint.AngleJoint;
 import org.dyn4j.geometry.Geometry;
 import org.dyn4j.world.World;
