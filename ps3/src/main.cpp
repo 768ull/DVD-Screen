@@ -119,7 +119,7 @@ void drawCentered(SDL_Renderer* renderer, const std::string& text,
 
 SDL_Texture* loadLogo(SDL_Renderer* renderer, const char* filename) {
     char path[256];
-    std::snprintf(path, sizeof(path), "%s%s", APP_ASSET_DIR, filename);
+    ::snprintf(path, sizeof(path), "%s%s", APP_ASSET_DIR, filename);
     SDL_Surface* surface = SDL_LoadBMP(path);
     if (surface == NULL) return NULL;
     const Uint32 black = SDL_MapRGB(surface->format, 0, 0, 0);
