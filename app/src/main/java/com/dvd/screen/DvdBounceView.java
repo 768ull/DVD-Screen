@@ -428,34 +428,49 @@ public final class DvdBounceView extends View {
             return;
         }
 
-        int[] metalColors = {
-                Color.rgb(250, 252, 255),
-                Color.rgb(166, 178, 193),
-                Color.rgb(245, 248, 252),
-                Color.rgb(119, 132, 149),
-                Color.rgb(238, 242, 248)
+        // DVD: cool silver-blue base, like a blue/purple recordable DVD.
+        // CD: warm champagne/gold base, like a gold-tinted CD-R.
+        int[] dvdMetalColors = {
+                Color.rgb(232, 244, 255),
+                Color.rgb(126, 169, 218),
+                Color.rgb(224, 238, 252),
+                Color.rgb(103, 133, 190),
+                Color.rgb(205, 224, 245)
+        };
+        int[] cdMetalColors = {
+                Color.rgb(255, 247, 207),
+                Color.rgb(205, 164, 69),
+                Color.rgb(255, 235, 158),
+                Color.rgb(166, 119, 42),
+                Color.rgb(249, 222, 151)
         };
         float[] metalStops = {0f, 0.24f, 0.52f, 0.82f, 1f};
         discSurfaceShader = new RadialGradient(
                 radius * 0.42f, radius * 0.34f, radius * 1.35f,
-                metalColors, metalStops, Shader.TileMode.CLAMP
+                skin == SKIN_DVD_DISC ? dvdMetalColors : cdMetalColors,
+                metalStops, Shader.TileMode.CLAMP
         );
 
+        // Both formats retain a full iridescent spectrum. The DVD spectrum
+        // is blue-led; the CD spectrum is gold/yellow-led with other colors
+        // appearing as the viewing angle changes.
         int[] dvdSpectrum = {
-                Color.rgb(135, 119, 226),
-                Color.rgb(82, 174, 239),
-                Color.rgb(114, 210, 169),
-                Color.rgb(242, 205, 121),
-                Color.rgb(224, 133, 190),
-                Color.rgb(135, 119, 226)
+                Color.rgb(43, 75, 216),
+                Color.rgb(54, 166, 255),
+                Color.rgb(103, 224, 224),
+                Color.rgb(191, 222, 255),
+                Color.rgb(126, 92, 223),
+                Color.rgb(226, 139, 205),
+                Color.rgb(43, 75, 216)
         };
         int[] cdSpectrum = {
-                Color.rgb(101, 171, 255),
-                Color.rgb(93, 222, 196),
-                Color.rgb(244, 224, 125),
-                Color.rgb(250, 147, 167),
-                Color.rgb(173, 139, 245),
-                Color.rgb(101, 171, 255)
+                Color.rgb(244, 202, 49),
+                Color.rgb(250, 160, 42),
+                Color.rgb(231, 104, 71),
+                Color.rgb(166, 193, 77),
+                Color.rgb(93, 179, 187),
+                Color.rgb(201, 148, 66),
+                Color.rgb(244, 202, 49)
         };
         discSweepShader = new SweepGradient(
                 radius, radius,
