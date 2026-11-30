@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
     private static final String PREF_TOUCH_COLOR_ENABLED = "touch_color_enabled";
     private static final String PREF_AUTO_COLORS_ENABLED = "auto_colors_enabled";
     private static final String PREF_FLOATING_MODE_ENABLED = "floating_mode_enabled";
+    private static final String PREF_GRAVITY_THROW_ENABLED = "gravity_throw_enabled";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -72,6 +73,8 @@ public final class MainActivity extends Activity {
                 preferences.edit().putInt(PREF_INTERACTIVE_SCORE, score).apply());
         dvdView.setInteractiveModeEnabled(
                 preferences.getBoolean(PREF_INTERACTIVE_MODE_ENABLED, false));
+        dvdView.setGravityThrowEnabled(
+                preferences.getBoolean(PREF_GRAVITY_THROW_ENABLED, false));
         dvdView.setFloatingModeEnabled(
                 preferences.getBoolean(PREF_FLOATING_MODE_ENABLED, false));
         dvdView.setTouchColorEnabled(
@@ -87,6 +90,8 @@ public final class MainActivity extends Activity {
                 preferences.edit().putBoolean(PREF_AUTO_COLORS_ENABLED, enabled).apply();
             } else if (option == DvdBounceView.INTERACTIVE_OPTION_FLOATING) {
                 preferences.edit().putBoolean(PREF_FLOATING_MODE_ENABLED, enabled).apply();
+            } else if (option == DvdBounceView.INTERACTIVE_OPTION_GRAVITY_THROW) {
+                preferences.edit().putBoolean(PREF_GRAVITY_THROW_ENABLED, enabled).apply();
             }
         });
         dvdView.lockAnimation();

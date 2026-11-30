@@ -42,9 +42,10 @@ public final class DvdBounceView extends View {
     }
 
     public static final int INTERACTIVE_OPTION_MODE = 0;
-    public static final int INTERACTIVE_OPTION_TOUCH_COLOR = 1;
-    public static final int INTERACTIVE_OPTION_AUTO_COLORS = 2;
-    public static final int INTERACTIVE_OPTION_FLOATING = 3;
+    public static final int INTERACTIVE_OPTION_GRAVITY_THROW = 1;
+    public static final int INTERACTIVE_OPTION_FLOATING = 2;
+    public static final int INTERACTIVE_OPTION_TOUCH_COLOR = 3;
+    public static final int INTERACTIVE_OPTION_AUTO_COLORS = 4;
 
     public static final int SKIN_DVD_VIDEO = 0;
     public static final int SKIN_CLASSIC = 1;
@@ -102,12 +103,12 @@ public final class DvdBounceView extends View {
     private final RectF[] optionBounds = {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
-    // Seven settings rows are rendered and hit-tested (indexes 0 through 6).
     private final RectF[] settingsOptionBounds = {
             new RectF(), new RectF(), new RectF(), new RectF()
     };
     private final RectF[] interactiveOptionBounds = {
-            new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
+            new RectF(), new RectF(), new RectF(),
+            new RectF(), new RectF(), new RectF()
     };
 
     private Drawable logo;
@@ -137,6 +138,7 @@ public final class DvdBounceView extends View {
     private boolean interactiveScorePanelOpen;
     private boolean soundEnabled = true;
     private boolean interactiveModeEnabled;
+    private boolean gravityThrowEnabled;
     private boolean floatingModeEnabled;
     private boolean touchColorEnabled;
     private boolean autoColorsEnabled = true;
@@ -267,6 +269,15 @@ public final class DvdBounceView extends View {
 
     public boolean isInteractiveModeEnabled() {
         return interactiveModeEnabled;
+    }
+
+    public void setGravityThrowEnabled(boolean enabled) {
+        gravityThrowEnabled = enabled;
+        invalidate();
+    }
+
+    public boolean isGravityThrowEnabled() {
+        return gravityThrowEnabled;
     }
 
     public void setFloatingModeEnabled(boolean enabled) {
@@ -828,30 +839,34 @@ public final class DvdBounceView extends View {
                 panelBounds.left + dp(20f), panelBounds.top + dp(34f), uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(12f));
+        uiPaint.setTextSize(dp(10f));
         uiPaint.setColor(Color.rgb(166, 178, 194));
-        canvas.drawText("Personalize como a logo reage aos seus gestos",
+        canvas.drawText("Flutuação tem prioridade se as duas físicas estiverem ligadas",
                 panelBounds.left + dp(20f), panelBounds.top + dp(56f), uiPaint);
 
         drawInteractiveRow(canvas, 0, "Ativar modo interativo",
-                interactiveModeEnabled ? "Segurar, arrastar, chacoalhar e lançar"
-                        : "Ative para controlar a logo com o dedo", "");
-        drawInteractiveRow(canvas, 1, "Pontuação interativa",
+                interactiveModeEnabled ? "Permite segurar e mover a logo"
+                        : "A logo continua no movimento padrão", "");
+        drawInteractiveRow(canvas, 1, "Quicar e cair no chão",
+                gravityThrowEnabled ? "Lançamento com gravidade e quique no chão"
+                        : "Física de queda desativada", "");
+        drawInteractiveRow(canvas, 2, "Flutuação",
+                floatingModeEnabled ? "Sem gravidade; rebate em todas as bordas"
+                        : "Movimento flutuante desativado", "");
+        drawInteractiveRow(canvas, 3, "Pontuação interativa",
                 "Ver os pontos dos lançamentos e quiques",
                 String.valueOf(interactiveScore));
-        drawInteractiveRow(canvas, 2, "Flutuação",
-                floatingModeEnabled ? "Ativa: a logo permanece mais tempo no ar"
-                        : "Desativada: gravidade e queda normais", "");
-        drawInteractiveRow(canvas, 3, "Mudar cor ao tocar",
+        drawInteractiveRow(canvas, 4, "Mudar cor ao tocar",
                 touchColorEnabled ? "Toque curto muda a cor" : "Troca de cor por toque desativada", "");
-        drawInteractiveRow(canvas, 4, "Cores automáticas",
+        drawInteractiveRow(canvas, 5, "Cores automáticas",
                 autoColorsEnabled ? "Cores ativas; desligue para deixar branca"
                         : "Desativadas; logo permanece branca", "");
 
         drawInteractiveSettingsToggle(canvas, 0, interactiveModeEnabled);
+        drawInteractiveSettingsToggle(canvas, 1, gravityThrowEnabled);
         drawInteractiveSettingsToggle(canvas, 2, floatingModeEnabled);
-        drawInteractiveSettingsToggle(canvas, 3, touchColorEnabled);
-        drawInteractiveSettingsToggle(canvas, 4, autoColorsEnabled);
+        drawInteractiveSettingsToggle(canvas, 4, touchColorEnabled);
+        drawInteractiveSettingsToggle(canvas, 5, autoColorsEnabled);
         drawPanelClose(canvas, "VOLTAR");
     }
 
@@ -1230,17 +1245,21 @@ public final class DvdBounceView extends View {
                 notifyInteractiveOptionChanged(
                         INTERACTIVE_OPTION_MODE, interactiveModeEnabled);
             } else if (interactiveOptionBounds[1].contains(touchX, touchY)) {
-                interactivePanelOpen = false;
-                interactiveScorePanelOpen = true;
+                setGravityThrowEnabled(!gravityThrowEnabled);
+                notifyInteractiveOptionChanged(
+                        INTERACTIVE_OPTION_GRAVITY_THROW, gravityThrowEnabled);
             } else if (interactiveOptionBounds[2].contains(touchX, touchY)) {
                 setFloatingModeEnabled(!floatingModeEnabled);
                 notifyInteractiveOptionChanged(
                         INTERACTIVE_OPTION_FLOATING, floatingModeEnabled);
             } else if (interactiveOptionBounds[3].contains(touchX, touchY)) {
+                interactivePanelOpen = false;
+                interactiveScorePanelOpen = true;
+            } else if (interactiveOptionBounds[4].contains(touchX, touchY)) {
                 touchColorEnabled = !touchColorEnabled;
                 notifyInteractiveOptionChanged(
                         INTERACTIVE_OPTION_TOUCH_COLOR, touchColorEnabled);
-            } else if (interactiveOptionBounds[4].contains(touchX, touchY)) {
+            } else if (interactiveOptionBounds[5].contains(touchX, touchY)) {
                 setAutoColorsEnabled(!autoColorsEnabled);
                 notifyInteractiveOptionChanged(
                         INTERACTIVE_OPTION_AUTO_COLORS, autoColorsEnabled);
@@ -1413,7 +1432,10 @@ public final class DvdBounceView extends View {
             releaseVelocityY *= scale;
         }
 
-        boolean actualThrow = launch && (dragPathDistance > touchSlop || shookHard);
+        boolean gestureWasThrown = launch
+                && (dragPathDistance > touchSlop || shookHard);
+        boolean actualThrow = gestureWasThrown
+                && (gravityThrowEnabled || floatingModeEnabled);
         interactivePhysicsActive = actualThrow;
         if (actualThrow) {
             velocityX = releaseVelocityX;
@@ -1491,8 +1513,17 @@ public final class DvdBounceView extends View {
 
     private void updatePosition(float deltaSeconds) {
         if (interactiveModeEnabled && interactivePhysicsActive && !draggingLogo) {
-            updateInteractivePosition(deltaSeconds);
-            return;
+            if (floatingModeEnabled) {
+                updateFloatingPosition(deltaSeconds);
+                return;
+            }
+            if (gravityThrowEnabled) {
+                updateInteractivePosition(deltaSeconds);
+                return;
+            }
+            // Turning both throw modes off returns the logo to the normal
+            // DVD wall-bounce loop instead of leaving it in a falling state.
+            resumeStandardBounce();
         }
         float maxX = Math.max(0f, getWidth() - logoWidth);
         float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
@@ -1542,6 +1573,66 @@ public final class DvdBounceView extends View {
         }
     }
 
+    private void resumeStandardBounce() {
+        interactivePhysicsActive = false;
+        float speed = dp(SPEED_DP_PER_SECOND);
+        velocityX = velocityX < 0f ? -speed : speed;
+        velocityY = velocityY < 0f ? -speed : speed;
+        previousFrameNanos = 0L;
+        frameAccumulator = 0.0;
+    }
+
+    /**
+     * Floating mode has no downward gravity. The logo drifts freely and
+     * rebounds from all four screen edges, so it cannot settle on the floor.
+     * If both throw modes are enabled, this mode intentionally takes priority.
+     */
+    private void updateFloatingPosition(float deltaSeconds) {
+        float maxX = Math.max(0f, getWidth() - logoWidth);
+        float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
+
+        float airDrag = (float) Math.pow(0.985f, deltaSeconds);
+        velocityX *= airDrag;
+        velocityY *= airDrag;
+
+        x += velocityX * deltaSeconds;
+        y += velocityY * deltaSeconds;
+
+        boolean collided = false;
+        final float floatingRestitution = 0.94f;
+        if (maxX > 0f && x <= 0f && velocityX < 0f) {
+            x = 0f;
+            velocityX = Math.abs(velocityX) * floatingRestitution;
+            collided = true;
+        } else if (maxX > 0f && x >= maxX && velocityX > 0f) {
+            x = maxX;
+            velocityX = -Math.abs(velocityX) * floatingRestitution;
+            collided = true;
+        }
+
+        if (y <= animationAreaTop && velocityY < 0f) {
+            y = animationAreaTop;
+            velocityY = Math.abs(velocityY) * floatingRestitution;
+            collided = true;
+        } else if (y >= maxY && velocityY > 0f) {
+            // The bottom edge is a floating boundary, not a floor:
+            // reflect upward instead of applying gravity or settling.
+            y = maxY;
+            velocityY = -Math.abs(velocityY) * floatingRestitution;
+            collided = true;
+        }
+
+        x = clamp(x, 0f, maxX);
+        y = clamp(y, animationAreaTop, maxY);
+        if (collided) {
+            changeLogoColor();
+            increaseInteractiveScore();
+            playBounceSound();
+        }
+        previousX = x;
+        previousY = y;
+    }
+
     private void updateInteractivePosition(float deltaSeconds) {
         float maxX = Math.max(0f, getWidth() - logoWidth);
         float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
@@ -1564,17 +1655,8 @@ public final class DvdBounceView extends View {
                 return;
             }
         } else {
-            float gravityScale = floatingModeEnabled ? 0.16f : 1f;
-            velocityY += dp(GRAVITY_DP_PER_SECOND_SQUARED)
-                    * gravityScale * deltaSeconds;
-            if (floatingModeEnabled) {
-                // Pou-like buoyancy: reduced gravity and gentle air resistance
-                // keep the thrown logo gliding longer without removing gravity
-                // or the existing wall/floor bounce behavior.
-                float airDrag = (float) Math.pow(0.82f, deltaSeconds);
-                velocityX *= airDrag;
-                velocityY *= airDrag;
-            }
+            // This method is exclusively the "Quicar e cair no chão" physics.
+            velocityY += dp(GRAVITY_DP_PER_SECOND_SQUARED) * deltaSeconds;
         }
 
         x += velocityX * deltaSeconds;
