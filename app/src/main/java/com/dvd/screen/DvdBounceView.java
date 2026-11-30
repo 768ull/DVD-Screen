@@ -611,37 +611,47 @@ public final class DvdBounceView extends View {
     }
 
     private void updateMiniGameGeometry(float width, float height) {
-        float inset = dp(8f);
-        miniGamePanelBounds.set(inset, inset,
-                Math.max(inset + dp(1f), width - inset),
-                Math.max(inset + dp(1f), height - inset));
+        // Mini games use a floating card instead of occupying almost the whole screen.
+        float panelWidth = Math.min(dp(640f), Math.max(dp(180f), width * 0.82f));
+        float panelHeight = Math.min(dp(420f), Math.max(dp(84f), height * 0.82f));
+        panelWidth = Math.min(panelWidth, Math.max(dp(1f), width - dp(20f)));
+        panelHeight = Math.min(panelHeight, Math.max(dp(1f), height - dp(16f)));
+        float panelLeft = (width - panelWidth) * 0.5f;
+        float panelTop = (height - panelHeight) * 0.5f;
+        miniGamePanelBounds.set(panelLeft, panelTop,
+                panelLeft + panelWidth, panelTop + panelHeight);
 
         float left = miniGamePanelBounds.left + dp(12f);
         float right = miniGamePanelBounds.right - dp(12f);
         float centerY = miniGamePanelBounds.centerY();
 
-        float cardGap = dp(10f);
+        // The catalog is a compact pair of cards, with its own small footer.
+        float cardGap = dp(8f);
         float cardWidth = (right - left - cardGap) * 0.5f;
-        float cardHeight = Math.min(dp(54f), miniGamePanelBounds.height() * 0.36f);
-        float cardTop = Math.max(miniGamePanelBounds.top + dp(46f),
-                centerY - cardHeight * 0.5f);
+        float cardHeight = Math.min(dp(42f), miniGamePanelBounds.height() * 0.33f);
+        float cardTop = miniGamePanelBounds.top + dp(46f);
+        if (cardTop + cardHeight > miniGamePanelBounds.bottom - dp(22f)) {
+            cardTop = miniGamePanelBounds.top + dp(42f);
+            cardHeight = Math.max(dp(22f),
+                    miniGamePanelBounds.bottom - dp(22f) - cardTop);
+        }
         miniGameMenuCards[0].set(left, cardTop,
                 left + cardWidth, cardTop + cardHeight);
         miniGameMenuCards[1].set(left + cardWidth + cardGap, cardTop,
                 right, cardTop + cardHeight);
         miniGameMenuCloseBounds.set(
-                miniGamePanelBounds.centerX() - dp(42f),
+                miniGamePanelBounds.centerX() - dp(38f),
                 miniGamePanelBounds.bottom - dp(20f),
-                miniGamePanelBounds.centerX() + dp(42f),
-                miniGamePanelBounds.bottom - dp(4f)
+                miniGamePanelBounds.centerX() + dp(38f),
+                miniGamePanelBounds.bottom - dp(5f)
         );
 
-        // Tic-tac-toe: square board at left, separate controls at right.
+        // Tic-tac-toe remains balanced: compact board at left and controls at right.
         float boardAvailable = Math.min(
-                miniGamePanelBounds.height() - dp(18f),
+                miniGamePanelBounds.height() - dp(16f),
                 miniGamePanelBounds.width() * 0.42f
         );
-        float boardSize = Math.max(dp(42f), Math.min(dp(190f), boardAvailable));
+        float boardSize = Math.max(dp(40f), Math.min(dp(190f), boardAvailable));
         float boardLeft = left;
         float boardTop = centerY - boardSize * 0.5f;
         miniGameGridBounds.set(boardLeft, boardTop,
@@ -657,34 +667,34 @@ public final class DvdBounceView extends View {
             miniGameCellBounds[i].set(x1, y1, x1 + cellSize, y1 + cellSize);
         }
 
-        float controlsLeft = miniGameGridBounds.right + dp(12f);
+        float controlsLeft = miniGameGridBounds.right + dp(10f);
         float controlsRight = right;
-        float controlsWidth = Math.max(dp(50f), controlsRight - controlsLeft);
-        float modeTop = miniGamePanelBounds.top + dp(43f);
-        float modeHeight = Math.min(dp(22f), Math.max(dp(16f),
-                miniGamePanelBounds.height() * 0.21f));
-        float modeGap = dp(6f);
+        float controlsWidth = Math.max(dp(44f), controlsRight - controlsLeft);
+        float modeTop = miniGamePanelBounds.top + dp(42f);
+        float modeHeight = Math.min(dp(22f), Math.max(dp(15f),
+                miniGamePanelBounds.height() * 0.22f));
+        float modeGap = dp(5f);
         float modeWidth = (controlsWidth - modeGap) * 0.5f;
         miniGameTwoPlayerBounds.set(controlsLeft, modeTop,
                 controlsLeft + modeWidth, modeTop + modeHeight);
         miniGameCpuBounds.set(controlsLeft + modeWidth + modeGap, modeTop,
                 controlsRight, modeTop + modeHeight);
 
-        float actionHeight = Math.min(dp(25f), Math.max(dp(18f),
-                miniGamePanelBounds.height() * 0.22f));
+        float actionHeight = Math.min(dp(24f), Math.max(dp(17f),
+                miniGamePanelBounds.height() * 0.23f));
         float actionBottom = miniGamePanelBounds.bottom - dp(6f);
         float actionTop = actionBottom - actionHeight;
-        float actionGap = dp(6f);
-        float actionWidth = (controlsWidth - actionGap) * 0.58f;
+        float actionGap = dp(5f);
+        float actionWidth = Math.max(dp(1f), (controlsWidth - actionGap) * 0.58f);
         miniGameNewRoundBounds.set(controlsLeft, actionTop,
                 controlsLeft + actionWidth, actionBottom);
         miniGameBackBounds.set(controlsLeft + actionWidth + actionGap, actionTop,
                 controlsRight, actionBottom);
 
-        // Memory: six cards in a 3x2 grid at left with its own controls.
+        // Memory has a proportional 3x2 grid and separate action targets.
         float memoryWidth = Math.min(miniGamePanelBounds.width() * 0.48f,
                 miniGamePanelBounds.height() * 1.28f);
-        float memoryHeight = Math.min(miniGamePanelBounds.height() - dp(18f),
+        float memoryHeight = Math.min(miniGamePanelBounds.height() - dp(16f),
                 memoryWidth * 0.82f);
         memoryWidth = Math.min(memoryWidth, memoryHeight * 1.22f);
         float memoryLeft = left;
@@ -701,16 +711,17 @@ public final class DvdBounceView extends View {
                     x1, y1, x1 + memoryCellWidth, y1 + memoryCellHeight);
         }
 
-        float memoryControlsLeft = miniGameMemoryCells[2].right + dp(12f);
+        float memoryControlsLeft = miniGameMemoryCells[2].right + dp(10f);
         float memoryControlsRight = right;
         float memoryActionBottom = miniGamePanelBounds.bottom - dp(6f);
-        float memoryActionHeight = Math.min(dp(25f), Math.max(dp(18f),
-                miniGamePanelBounds.height() * 0.22f));
+        float memoryActionHeight = Math.min(dp(24f), Math.max(dp(17f),
+                miniGamePanelBounds.height() * 0.23f));
         float memoryActionTop = memoryActionBottom - memoryActionHeight;
-        float memoryActionGap = dp(6f);
-        float memoryControlsWidth = Math.max(dp(50f),
+        float memoryActionGap = dp(5f);
+        float memoryControlsWidth = Math.max(dp(1f),
                 memoryControlsRight - memoryControlsLeft);
-        float memoryNewWidth = (memoryControlsWidth - memoryActionGap) * 0.58f;
+        float memoryNewWidth = Math.max(dp(1f),
+                (memoryControlsWidth - memoryActionGap) * 0.58f);
         miniGameMemoryNewRoundBounds.set(memoryControlsLeft, memoryActionTop,
                 memoryControlsLeft + memoryNewWidth, memoryActionBottom);
         miniGameMemoryBackBounds.set(
@@ -1376,7 +1387,7 @@ public final class DvdBounceView extends View {
 
     private void drawMiniGamePanelBackground(Canvas canvas) {
         uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setColor(Color.argb(224, 0, 0, 0));
+        uiPaint.setColor(Color.argb(118, 0, 0, 0));
         canvas.drawRect(0f, 0f, getWidth(), getHeight(), uiPaint);
         uiPaint.setColor(PANEL_COLOR);
         canvas.drawRoundRect(miniGamePanelBounds, dp(15f), dp(15f), uiPaint);
@@ -1391,17 +1402,17 @@ public final class DvdBounceView extends View {
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(20f));
+        uiPaint.setTextSize(dp(16f));
         uiPaint.setColor(Color.WHITE);
-        canvas.drawText("MINI GAMES", miniGamePanelBounds.left + dp(16f),
-                miniGamePanelBounds.top + dp(24f), uiPaint);
+        canvas.drawText("MINI GAMES", miniGamePanelBounds.left + dp(14f),
+                miniGamePanelBounds.top + dp(22f), uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(10f));
+        uiPaint.setTextSize(dp(9f));
         uiPaint.setColor(Color.rgb(166, 178, 194));
-        canvas.drawText("Escolha um jogo para abrir",
-                miniGamePanelBounds.left + dp(16f),
-                miniGamePanelBounds.top + dp(40f), uiPaint);
+        canvas.drawText("Escolha um jogo",
+                miniGamePanelBounds.left + dp(14f),
+                miniGamePanelBounds.top + dp(35f), uiPaint);
 
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[0],
                 "💿", "Jogo da Velha", "2 pessoas ou CPU");
@@ -1420,22 +1431,22 @@ public final class DvdBounceView extends View {
         uiPaint.setColor(Color.rgb(53, 91, 127));
         canvas.drawRoundRect(bounds, dp(9f), dp(9f), uiPaint);
 
-        float iconCenterX = bounds.left + dp(17f);
+        float iconCenterX = bounds.left + dp(14f);
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.CENTER);
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(Math.min(dp(19f), bounds.height() * 0.38f));
+        uiPaint.setTextSize(Math.min(dp(16f), bounds.height() * 0.40f));
         uiPaint.setColor(Color.WHITE);
         Paint.FontMetrics iconMetrics = uiPaint.getFontMetrics();
         float iconBaseline = bounds.centerY()
                 - (iconMetrics.ascent + iconMetrics.descent) * 0.5f;
         canvas.drawText(icon, iconCenterX, iconBaseline, uiPaint);
 
-        float textLeft = bounds.left + dp(32f);
+        float textLeft = bounds.left + dp(26f);
         float textWidth = Math.max(dp(30f), bounds.right - textLeft - dp(6f));
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(Math.min(dp(10f), bounds.height() * 0.23f));
+        uiPaint.setTextSize(Math.min(dp(9f), bounds.height() * 0.25f));
         uiPaint.setColor(Color.WHITE);
         canvas.drawText(fitMiniGameText(title, textWidth),
                 textLeft, bounds.centerY() - dp(1f), uiPaint);
@@ -1444,7 +1455,7 @@ public final class DvdBounceView extends View {
         uiPaint.setTextSize(Math.min(dp(8f), bounds.height() * 0.18f));
         uiPaint.setColor(Color.rgb(166, 178, 194));
         canvas.drawText(fitMiniGameText(description, textWidth),
-                textLeft, bounds.centerY() + dp(11f), uiPaint);
+                textLeft, bounds.centerY() + dp(9f), uiPaint);
     }
 
     private void drawTicTacToePanel(Canvas canvas) {
