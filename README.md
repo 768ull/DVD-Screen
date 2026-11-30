@@ -8,7 +8,7 @@ Aplicativo Android nativo que reproduz o protetor de tela clássico do logotipo 
 - Orientação horizontal (landscape), tela cheia imersiva e tela mantida ligada durante a animação.
 - Fundo preto; o logotipo DVD quica nas quatro bordas e muda para uma cor viva aleatória ao colidir.
 - Movimento calculado pelo tempo real entre quadros, para manter a velocidade consistente em telas com taxas de atualização diferentes.
-- Logo vetorial incluído dentro do APK. O app funciona offline.
+- Logo vetorial incluído dentro do APK. O app funciona offline.\n- Botão nativo **Versões** no canto inferior direito, com a versão instalada, código da versão e histórico resumido. A animação continua ocupando a tela inteira.
 
 ## Referências usadas
 
