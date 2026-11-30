@@ -1453,7 +1453,7 @@ public final class DvdBounceView extends View {
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[1],
                 "💾", "Memória", "Combine os pares");
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[2],
-                "💿", "Torre CD/DVD", "Empilhe sem derrubar");
+                "▰", "Torre CD/DVD", "Empilhe sem derrubar");
         drawMiniGameActionButton(canvas, miniGameMenuCloseBounds, "FECHAR", false);
     }
 
