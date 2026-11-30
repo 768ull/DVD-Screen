@@ -181,6 +181,7 @@ public final class DvdBounceView extends View {
     private volatile boolean bounceSoundLoaded;
     private float lastLogoHue = -1f;
     private long lastColorChangeUptimeMs;
+    private boolean pendingLogoColorChange;
 
     public DvdBounceView(Context context) {
         this(context, null);
@@ -303,6 +304,10 @@ public final class DvdBounceView extends View {
 
     public void setAutoColorsEnabled(boolean enabled) {
         autoColorsEnabled = enabled;
+        if (!enabled) {
+            // Do not apply collision changes requested before colors were disabled.
+            pendingLogoColorChange = false;
+        }
         // Disabling the color system always restores the classic white DVD logo.
         // Re-enabling starts from white; the next permitted color action changes it.
         logoColor = Color.WHITE;
@@ -546,6 +551,9 @@ public final class DvdBounceView extends View {
                     renderY = y;
                 }
             }
+            // Apply any collision color change deferred by the flash limiter.
+            // The regular animation frame keeps checking until the cooldown ends.
+            applyPendingLogoColorChange();
             drawDvdLogo(canvas);
         }
 
@@ -1787,7 +1795,18 @@ public final class DvdBounceView extends View {
             return;
         }
 
-        // A single shared cooldown covers taps and every collision path:
+        // Keep one pending request instead of dropping collisions during the
+        // cooldown. Multiple rapid impacts are coalesced into one next color.
+        pendingLogoColorChange = true;
+        applyPendingLogoColorChange();
+    }
+
+    private void applyPendingLogoColorChange() {
+        if (!pendingLogoColorChange || !autoColorsEnabled) {
+            return;
+        }
+
+        // A shared cooldown covers taps and every collision path:
         // standard bounce, gravity throws and floating mode. Physics,
         // collision counts, sound and scoring keep their normal frequency.
         long now = System.nanoTime() / 1_000_000L;
@@ -1795,6 +1814,9 @@ public final class DvdBounceView extends View {
                 && now - lastColorChangeUptimeMs < MIN_COLOR_CHANGE_INTERVAL_MS) {
             return;
         }
+
+        // Consume only when the cooldown permits a visible change.
+        pendingLogoColorChange = false;
         lastColorChangeUptimeMs = now;
 
         int generatedColor = cieColorGenerator == null
