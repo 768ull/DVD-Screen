@@ -104,8 +104,9 @@ jobs:
           test -s ps3/build/pkg/USRDIR/EBOOT.BIN
           test -s ps3/build/pkg/USRDIR/assets/dvd_video.bmp
           test -s ps3/build/pkg/USRDIR/assets/dvd_classic.bmp
-          file ps3/dvd_screen_ps3.pkg ps3/build/pkg/PARAM.SFO ps3/build/pkg/USRDIR/EBOOT.BIN
-          sha256sum ps3/dvd_screen_ps3.pkg ps3/build/pkg/USRDIR/EBOOT.BIN
+          test -s ps3/dvd_screen_ps3.fake.self
+          file ps3/dvd_screen_ps3.pkg ps3/build/pkg/PARAM.SFO ps3/build/pkg/USRDIR/EBOOT.BIN ps3/dvd_screen_ps3.fake.self
+          sha256sum ps3/dvd_screen_ps3.pkg ps3/build/pkg/USRDIR/EBOOT.BIN ps3/dvd_screen_ps3.fake.self
 
       - name: Create data-disc ISO containing the installer
         run: |
@@ -133,8 +134,16 @@ jobs:
           (cd dist && zip -qr ../ps3/dvd_screen_ps3_folder.zip aPS3e)
           test -s ps3/dvd_screen_ps3_folder.zip
 
-          file ps3/dvd_screen_ps3.iso ps3/dvd_screen_ps3_folder.zip
-          sha256sum ps3/dvd_screen_ps3.iso ps3/dvd_screen_ps3_folder.zip
+          # Experimental aPS3e alternative: replace NPDRM EBOOT with the
+          # PSL1GHT fake SELF. This is deliberately separate from the PKG.
+          mkdir -p dist/aPS3e-fself/DVDS00001/USRDIR
+          cp -a ps3/build/pkg/. dist/aPS3e-fself/DVDS00001/
+          cp ps3/dvd_screen_ps3.fake.self dist/aPS3e-fself/DVDS00001/USRDIR/EBOOT.BIN
+          (cd dist && zip -qr ../ps3/dvd_screen_ps3_fself_folder.zip aPS3e-fself)
+          test -s ps3/dvd_screen_ps3_fself_folder.zip
+
+          file ps3/dvd_screen_ps3.iso ps3/dvd_screen_ps3_folder.zip ps3/dvd_screen_ps3_fself_folder.zip
+          sha256sum ps3/dvd_screen_ps3.iso ps3/dvd_screen_ps3_folder.zip ps3/dvd_screen_ps3_fself_folder.zip
 
       - name: Publish PKG and ISO as the latest GitHub Release
         env:
@@ -150,8 +159,9 @@ jobs:
             ps3/dvd_screen_ps3.pkg \
             ps3/dvd_screen_ps3.iso \
             ps3/dvd_screen_ps3_folder.zip \
+            ps3/dvd_screen_ps3_fself_folder.zip \
             ps3/build/pkg/USRDIR/EBOOT.BIN \
-            --title "DVD Screen para PS3 — PKG, ISO e pasta" \
-            --notes "Versao nativa PPU/SDL2. O PKG e o instalador homebrew. A ISO e uma ISO de dados com o instalador dentro; ela nao e uma ISO de jogo PS3 bootavel. Requer PS3 com CFW/HEN compativel. Inclui tambem uma pasta compactada com PARAM.SFO, EBOOT.BIN e assets para importacao no aPS3e. A compilacao passou pelos testes e verificacoes do pacote; nao houve teste em hardware PS3 ou no aPS3e nesta execucao." \
+            --title "DVD Screen para PS3 — PKG, ISO e variantes aPS3e" \
+            --notes "Versao nativa PPU/SDL2. O PKG e o instalador homebrew. A ISO e uma ISO de dados com o instalador dentro; ela nao e uma ISO de jogo PS3 bootavel. Requer PS3 com CFW/HEN compativel. Inclui duas pastas para teste no aPS3e: a variante NPDRM original e uma variante experimental com fake SELF do PSL1GHT, sem RAP incluido. A segunda serve para diagnosticar bloqueio por licenca; nao foi testada dentro do aPS3e. A compilacao passou pelos testes e verificacoes do pacote; nao houve teste em hardware PS3 ou no aPS3e nesta execucao." \
             --latest
           echo "Release publicada: https://github.com/768ull/DVD-Screen/releases/tag/$TAG"
