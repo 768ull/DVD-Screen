@@ -632,8 +632,11 @@ public final class DvdBounceView extends View {
 
     private void drawDvdLogo(Canvas canvas) {
         if (selectedModule == MODULE_MISTER_DVD) {
+            int misterColor = autoColorsEnabled
+                    ? misterModule.currentColor(System.nanoTime() / 1_000_000L)
+                    : Color.WHITE;
             misterModule.drawLogo(canvas, renderX, renderY, logoWidth, logoHeight,
-                    misterModule.currentColor(System.nanoTime() / 1_000_000L));
+                    misterColor);
             return;
         }
         if (isDiscSkin(skin)) {
@@ -1875,6 +1878,9 @@ public final class DvdBounceView extends View {
 
         lastLogoHue = hue;
         logoColor = generatedColor;
+        if (selectedModule == MODULE_MISTER_DVD) {
+            misterModule.setManualColor(logoColor);
+        }
         if (logo != null) {
             logo.setTint(logoColor);
         }

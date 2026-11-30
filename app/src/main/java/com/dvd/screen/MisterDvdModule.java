@@ -33,6 +33,8 @@ final class MisterDvdModule {
     private float velocityY;
     private float density = 1f;
     private int paletteIndex;
+    private int manualColor = Color.WHITE;
+    private boolean manualColorEnabled;
     private long lastPaletteChangeMs;
     private long cornerFlashUntilMs;
     private boolean pendingPaletteChange;
@@ -49,6 +51,7 @@ final class MisterDvdModule {
         velocityX = directionX < 0f ? -sx : sx;
         velocityY = directionY < 0f ? -sy : sy;
         paletteIndex = 0;
+        manualColorEnabled = false;
         pendingPaletteChange = false;
         lastPaletteChangeMs = 0L;
         cornerFlashUntilMs = 0L;
@@ -87,6 +90,7 @@ final class MisterDvdModule {
 
         if (hitX || hitY) {
             pendingPaletteChange = true;
+            manualColorEnabled = false;
             if (hitX && hitY) {
                 cornerFlashUntilMs = nowMs + CORNER_FLASH_MS;
             }
@@ -97,7 +101,15 @@ final class MisterDvdModule {
 
     int currentColor(long nowMs) {
         applyPendingPalette(nowMs);
-        return nowMs < cornerFlashUntilMs ? Color.WHITE : PALETTE[paletteIndex];
+        if (nowMs < cornerFlashUntilMs) {
+            return Color.WHITE;
+        }
+        return manualColorEnabled ? manualColor : PALETTE[paletteIndex];
+    }
+
+    void setManualColor(int color) {
+        manualColor = color;
+        manualColorEnabled = true;
     }
 
     private void applyPendingPalette(long nowMs) {
