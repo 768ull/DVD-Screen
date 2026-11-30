@@ -263,11 +263,25 @@ int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
 
-    g_logFile = std::fopen(APP_LOG_PATH, "w");
-    if (g_logFile == NULL) {
-        g_logFile = std::fopen("dvd-screen.log", "w");
+    // aPS3e folder titles do not necessarily run from the installed PKG
+    // directory. Try several writable PS3 VFS locations before giving up.
+    const char* const logPaths[] = {
+        APP_LOG_PATH,
+        "/dev_hdd0/game/DVDS00001/dvd-screen.log",
+        "/dev_hdd0/tmp/dvd-screen.log",
+        "/tmp/dvd-screen.log",
+        "dvd-screen.log"
+    };
+    const char* openedLogPath = NULL;
+    for (unsigned int i = 0; i < sizeof(logPaths) / sizeof(logPaths[0]); ++i) {
+        g_logFile = std::fopen(logPaths[i], "w");
+        if (g_logFile != NULL) {
+            openedLogPath = logPaths[i];
+            break;
+        }
     }
     logMessage("DVD Screen PS3 boot");
+    logMessage("diagnostic log: %s", openedLogPath != NULL ? openedLogPath : "file logging unavailable");
     logMessage("stage: SDL video initialization");
 
     // The PS3 SDL backend already registers SYSUTIL_EVENT_SLOT0 internally.
