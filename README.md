@@ -49,3 +49,7 @@ O arquivo anexado foi identificado como um executável PE32+ x86-64 do Windows, 
 
 - Android 6.0 (API 23) ou superior.
 - Java 17 e Android SDK Platform 35 para compilar.
+
+## Ícone do aplicativo
+
+O ícone foi ajustado para usar um desenho vetorial azul (#168BFF) sobre fundo preto, com margens de segurança para evitar cortes nos formatos quadrado, circular e adaptativo do Android. O texto DVD VIDEO também usa o azul. O nome “DVD Screen” exibido pelo launcher ao lado/abaixo do ícone continua sendo renderizado pelo próprio Android e segue a cor do tema do sistema.
