@@ -24,6 +24,9 @@ public final class DvdBounceView extends View {
     public interface OnSkinSelectedListener {
         void onSkinSelected(int skin);
     }
+    public interface OnVariableSkinSelectedListener {
+        void onVariableSkinSelected(String skinId);
+    }
 
     public interface OnScoreChangedListener {
         void onScoreChanged(int score);
@@ -114,6 +117,9 @@ public final class DvdBounceView extends View {
     private final RectF[] optionBounds = {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
+    private final RectF[] variableCategoryBounds = createRects(VariableSkinCatalog.categoryCount());
+    private final RectF[] variableItemBounds = createRects(8);
+    private final RectF variableBackBounds = new RectF();
     private final RectF[] settingsOptionBounds = {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
@@ -152,6 +158,14 @@ public final class DvdBounceView extends View {
     private boolean interactivePanelOpen;
     private boolean variablesPanelOpen;
     private boolean scorePanelOpen;
+    private int variablesPage;
+    private int variableCategoryIndex = -1;
+    private int variableScrollOffset;
+    private int variableVisibleItemCount;
+    private float variableLastTouchY;
+    private float variableScrollRemainder;
+    private boolean variableScrollGesture;
+    private String selectedVariableSkinId = "";
     private boolean interactiveScorePanelOpen;
     private boolean soundEnabled = true;
     private boolean interactiveModeEnabled;
@@ -186,6 +200,7 @@ public final class DvdBounceView extends View {
     private int score;
     private int interactiveScore;
     private OnSkinSelectedListener skinSelectedListener;
+    private OnVariableSkinSelectedListener variableSkinSelectedListener;
     private OnScoreChangedListener scoreChangedListener;
     private OnSoundEnabledChangedListener soundEnabledChangedListener;
     private OnInteractiveScoreChangedListener interactiveScoreChangedListener;
@@ -223,6 +238,24 @@ public final class DvdBounceView extends View {
     public void setOnSkinSelectedListener(OnSkinSelectedListener listener) {
         skinSelectedListener = listener;
     }
+    public void setOnVariableSkinSelectedListener(OnVariableSkinSelectedListener listener) {
+        variableSkinSelectedListener = listener;
+    }
+    public void setVariableSkin(String id) {
+        String safe = id == null ? "" : id;
+        if (!safe.isEmpty() && VariableSkinCatalog.find(safe) == null) safe = "";
+        if (selectedVariableSkinId.equals(safe)) return;
+        selectedVariableSkinId = safe;
+        if (getWidth() > 0 && getHeight() > 0) {
+            updateControlGeometry();
+            updateLogoDimensions(getWidth(), (int)(animationAreaHeight-animationAreaTop));
+            x=clamp(x,0f,Math.max(0f,getWidth()-logoWidth));
+            y=clamp(y,animationAreaTop,Math.max(animationAreaTop,animationAreaHeight-logoHeight));
+            previousX=renderX=x; previousY=renderY=y;
+        }
+        previousFrameNanos=0L; frameAccumulator=0.0; invalidate();
+    }
+    public String getVariableSkin() { return selectedVariableSkinId; }
 
     public void setOnScoreChangedListener(OnScoreChangedListener listener) {
         scoreChangedListener = listener;
@@ -394,6 +427,8 @@ public final class DvdBounceView extends View {
     }
 
     private float aspectRatioForSkin() {
+        VariableSkinCatalog.Item chosen=VariableSkinCatalog.find(selectedVariableSkinId);
+        if(chosen!=null)return VariableSkinCatalog.aspect(chosen);
         if (selectedModule == MODULE_MISTER_DVD) {
             return MISTER_LOGO_ASPECT_RATIO;
         }
@@ -425,7 +460,9 @@ public final class DvdBounceView extends View {
 
     public void setSkin(int requestedSkin) {
         int safeSkin = Math.max(0, Math.min(SKIN_COUNT - 1, requestedSkin));
-        if (skin == safeSkin && (logo != null || isDiscSkin(safeSkin))) {
+        boolean clearedCustom=!selectedVariableSkinId.isEmpty();
+        selectedVariableSkinId="";
+        if (skin == safeSkin && !clearedCustom && (logo != null || isDiscSkin(safeSkin))) {
             return;
         }
 
@@ -511,6 +548,37 @@ public final class DvdBounceView extends View {
                 panelBounds.right - dp(16f),
                 panelBounds.bottom - dp(10f)
         );
+        updateVariableGeometry();
+    }
+
+    private static RectF[] createRects(int count) {
+        RectF[] r=new RectF[count]; for(int i=0;i<count;i++)r[i]=new RectF(); return r;
+    }
+
+    private void updateVariableGeometry() {
+        float top=panelBounds.top+dp(78f), bottom=closeBounds.top-dp(8f);
+        float left=panelBounds.left+dp(16f), right=panelBounds.right-dp(16f);
+        variableBackBounds.set(left,panelBounds.top+dp(12f),left+dp(92f),panelBounds.top+dp(62f));
+        if(variablesPage==0) {
+            int columns=2, rows=(VariableSkinCatalog.categoryCount()+1)/2;
+            float gx=dp(8f), gy=dp(7f), cw=(right-left-gx)/2f;
+            float ch=Math.min(dp(48f),Math.max(dp(34f),(bottom-top-gy*(rows-1))/rows));
+            for(int i=0;i<variableCategoryBounds.length;i++){
+                float x1=left+(i%2)*(cw+gx), y1=top+(i/2)*(ch+gy);
+                variableCategoryBounds[i].set(x1,y1,x1+cw,y1+ch);
+            }
+            variableVisibleItemCount=0; return;
+        }
+        int count=VariableSkinCatalog.itemCount(variableCategoryIndex);
+        float avail=Math.max(dp(60f),bottom-top), wanted=dp(37f);
+        variableVisibleItemCount=Math.max(1,Math.min(variableItemBounds.length,(int)(avail/wanted)));
+        float rh=Math.min(dp(40f),avail/variableVisibleItemCount);
+        variableScrollOffset=Math.max(0,Math.min(variableScrollOffset,Math.max(0,count-variableVisibleItemCount)));
+        for(int i=0;i<variableItemBounds.length;i++){
+            if(i<variableVisibleItemCount){
+                float y=top+i*rh; variableItemBounds[i].set(left,y,right,y+rh-dp(3f));
+            } else variableItemBounds[i].set(0,0,0,0);
+        }
     }
 
     private void layoutSettingsRows(RectF[] rows, float rowTop, float rowGap,
@@ -631,6 +699,12 @@ public final class DvdBounceView extends View {
     }
 
     private void drawDvdLogo(Canvas canvas) {
+        VariableSkinCatalog.Item chosen=VariableSkinCatalog.find(selectedVariableSkinId);
+        if(chosen!=null){
+            RectF bounds=new RectF(renderX,renderY,renderX+logoWidth,renderY+logoHeight);
+            drawVariableMark(canvas,chosen.kind,chosen.color,chosen.title,bounds,chosen.title);
+            return;
+        }
         if (selectedModule == MODULE_MISTER_DVD) {
             int misterColor = autoColorsEnabled
                     ? misterModule.currentColor(System.nanoTime() / 1_000_000L)
@@ -1142,77 +1216,151 @@ public final class DvdBounceView extends View {
 
     private void drawVariablesPanel(Canvas canvas) {
         uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setColor(Color.argb(190, 0, 0, 0));
-        canvas.drawRect(0f, 0f, getWidth(), getHeight(), uiPaint);
-
+        uiPaint.setColor(Color.argb(190,0,0,0));
+        canvas.drawRect(0,0,getWidth(),getHeight(),uiPaint);
         uiPaint.setColor(PANEL_COLOR);
-        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
+        canvas.drawRoundRect(panelBounds,dp(16f),dp(16f),uiPaint);
+        uiPaint.setStyle(Paint.Style.STROKE); uiPaint.setStrokeWidth(dp(1.2f));
+        uiPaint.setColor(Color.rgb(38,69,100));
+        canvas.drawRoundRect(panelBounds,dp(16f),dp(16f),uiPaint);
+        uiPaint.setStyle(Paint.Style.FILL); uiPaint.setTextAlign(Paint.Align.LEFT);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        uiPaint.setTextSize(dp(19f)); uiPaint.setColor(Color.WHITE);
+        String heading=variablesPage==0?"Variáveis":VariableSkinCatalog.category(variableCategoryIndex).title;
+        float headingX=panelBounds.left+(variablesPage==0?dp(20f):dp(112f));
+        canvas.drawText(heading,headingX,panelBounds.top+dp(33f),uiPaint);
+        uiPaint.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
+        uiPaint.setTextSize(dp(10f)); uiPaint.setColor(Color.rgb(166,178,194));
+        String desc=variablesPage==0?"Escolha uma categoria de logos e skins":
+                VariableSkinCatalog.category(variableCategoryIndex).description;
+        canvas.drawText(desc,panelBounds.left+dp(20f),panelBounds.top+dp(54f),uiPaint);
 
-        uiPaint.setStyle(Paint.Style.STROKE);
-        uiPaint.setStrokeWidth(dp(1.2f));
-        uiPaint.setColor(Color.rgb(38, 69, 100));
-        canvas.drawRoundRect(panelBounds, dp(16f), dp(16f), uiPaint);
-
-        uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setTextAlign(Paint.Align.LEFT);
-        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(20f));
-        uiPaint.setColor(Color.WHITE);
-        canvas.drawText("Variáveis", panelBounds.left + dp(20f), panelBounds.top + dp(34f), uiPaint);
-
-        uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(12f));
-        uiPaint.setColor(Color.rgb(166, 178, 194));
-        canvas.drawText("Escolha a aparência do logotipo DVD",
-                panelBounds.left + dp(20f), panelBounds.top + dp(56f), uiPaint);
-
-        for (int i = 0; i < SKIN_COUNT; i++) {
-            RectF row = optionBounds[i];
-            boolean selected = i == skin;
-
-            uiPaint.setStyle(Paint.Style.FILL);
-            uiPaint.setColor(selected ? Color.rgb(20, 43, 67) : ROW_COLOR);
-            canvas.drawRoundRect(row, dp(9f), dp(9f), uiPaint);
-
-            uiPaint.setStyle(Paint.Style.STROKE);
-            uiPaint.setStrokeWidth(selected ? dp(1.5f) : dp(0.8f));
-            uiPaint.setColor(selected ? DVD_BLUE : Color.rgb(49, 61, 77));
-            canvas.drawRoundRect(row, dp(9f), dp(9f), uiPaint);
-
-            uiPaint.setStyle(Paint.Style.FILL);
-            uiPaint.setTextAlign(Paint.Align.LEFT);
-            uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            uiPaint.setTextSize(dp(14f));
-            uiPaint.setColor(selected ? Color.WHITE : Color.rgb(224, 229, 237));
-            canvas.drawText(SKIN_NAMES[i], row.left + dp(13f), row.centerY() - dp(2f), uiPaint);
-
-            uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-            uiPaint.setTextSize(dp(10f));
-            uiPaint.setColor(Color.rgb(156, 169, 185));
-            canvas.drawText(SKIN_DESCRIPTIONS[i],
-                    row.left + dp(13f), row.centerY() + dp(14f), uiPaint);
-
-            float markerX = row.right - dp(20f);
-            float markerY = row.centerY();
-            uiPaint.setStyle(Paint.Style.STROKE);
-            uiPaint.setStrokeWidth(dp(1.5f));
-            uiPaint.setColor(selected ? DVD_BLUE : Color.rgb(103, 118, 137));
-            canvas.drawCircle(markerX, markerY, dp(7f), uiPaint);
-            if (selected) {
-                uiPaint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(markerX, markerY, dp(3.5f), uiPaint);
+        if(variablesPage==0){
+            for(int i=0;i<variableCategoryBounds.length;i++){
+                VariableSkinCatalog.Category c=VariableSkinCatalog.category(i);
+                RectF row=variableCategoryBounds[i];
+                uiPaint.setStyle(Paint.Style.FILL);uiPaint.setColor(ROW_COLOR);
+                canvas.drawRoundRect(row,dp(9f),dp(9f),uiPaint);
+                uiPaint.setStyle(Paint.Style.STROKE);uiPaint.setStrokeWidth(dp(0.8f));
+                uiPaint.setColor(Color.rgb(49,61,77));canvas.drawRoundRect(row,dp(9f),dp(9f),uiPaint);
+                RectF mark=new RectF(row.left+dp(7f),row.centerY()-dp(13f),
+                        row.left+dp(33f),row.centerY()+dp(13f));
+                drawVariableMark(canvas,"category",c.color,c.mark,mark,c.title);
+                uiPaint.setStyle(Paint.Style.FILL);uiPaint.setTextAlign(Paint.Align.LEFT);
+                uiPaint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+                uiPaint.setTextSize(dp(12f));uiPaint.setColor(Color.rgb(236,240,246));
+                canvas.drawText(c.title,row.left+dp(39f),row.centerY()+dp(4f),uiPaint);
+                uiPaint.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
+                uiPaint.setTextSize(dp(9f));uiPaint.setColor(Color.rgb(148,163,181));
+                canvas.drawText(c.items.length+" itens",row.right-dp(43f),row.centerY()+dp(4f),uiPaint);
             }
+        }else{
+            uiPaint.setTextAlign(Paint.Align.LEFT);uiPaint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            uiPaint.setTextSize(dp(10f));uiPaint.setColor(DVD_BLUE);
+            canvas.drawText("‹ CATEGORIAS",variableBackBounds.left+dp(2f),panelBounds.top+dp(35f),uiPaint);
+            VariableSkinCatalog.Category category=VariableSkinCatalog.category(variableCategoryIndex);
+            for(int i=0;i<variableVisibleItemCount;i++){
+                int itemIndex=variableScrollOffset+i;
+                VariableSkinCatalog.Item item=VariableSkinCatalog.item(variableCategoryIndex,itemIndex);
+                if(item==null)continue;
+                RectF row=variableItemBounds[i];
+                boolean selected=item.id.equals(selectedVariableSkinId)
+                        ||("dvd-cd".equals(category.id)&&selectedVariableSkinId.isEmpty()&&itemIndex==skin);
+                uiPaint.setStyle(Paint.Style.FILL);uiPaint.setColor(selected?Color.rgb(20,43,67):ROW_COLOR);
+                canvas.drawRoundRect(row,dp(7f),dp(7f),uiPaint);
+                uiPaint.setStyle(Paint.Style.STROKE);uiPaint.setStrokeWidth(selected?dp(1.3f):dp(0.7f));
+                uiPaint.setColor(selected?DVD_BLUE:Color.rgb(49,61,77));
+                canvas.drawRoundRect(row,dp(7f),dp(7f),uiPaint);
+                RectF icon=new RectF(row.left+dp(5f),row.centerY()-dp(12f),
+                        row.left+dp(29f),row.centerY()+dp(12f));
+                drawVariableMark(canvas,item.kind,item.color,item.title,icon,item.title);
+                uiPaint.setStyle(Paint.Style.FILL);uiPaint.setTextAlign(Paint.Align.LEFT);
+                uiPaint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+                uiPaint.setTextSize(dp(11f));uiPaint.setColor(selected?Color.WHITE:Color.rgb(224,229,237));
+                String label=item.title;float max=row.width()-dp(82f);
+                if(uiPaint.measureText(label)>max){
+                    while(label.length()>5&&uiPaint.measureText(label+"…")>max)label=label.substring(0,label.length()-1);
+                    label+="…";
+                }
+                canvas.drawText(label,row.left+dp(36f),row.centerY()+dp(4f),uiPaint);
+                if(selected){
+                    uiPaint.setTextAlign(Paint.Align.RIGHT);uiPaint.setTextSize(dp(9f));uiPaint.setColor(DVD_BLUE);
+                    canvas.drawText("ATIVO",row.right-dp(8f),row.centerY()+dp(3f),uiPaint);
+                }
+            }
+            int total=category.items.length, first=total==0?0:variableScrollOffset+1;
+            int last=Math.min(total,variableScrollOffset+variableVisibleItemCount);
+            uiPaint.setStyle(Paint.Style.FILL);uiPaint.setTextAlign(Paint.Align.LEFT);
+            uiPaint.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));uiPaint.setTextSize(dp(9f));
+            uiPaint.setColor(Color.rgb(133,151,172));
+            canvas.drawText(first+"–"+last+" de "+total+" • deslize para navegar",
+                    panelBounds.left+dp(18f),closeBounds.centerY()+dp(3f),uiPaint);
         }
+        uiPaint.setStyle(Paint.Style.FILL);uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        uiPaint.setTextSize(dp(12f));uiPaint.setColor(DVD_BLUE);
+        Paint.FontMetrics fm=uiPaint.getFontMetrics();
+        float baseline=closeBounds.centerY()-(fm.ascent+fm.descent)*0.5f;
+        canvas.drawText("FECHAR",closeBounds.centerX(),baseline,uiPaint);
+    }
 
-        uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setTextAlign(Paint.Align.CENTER);
-        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(12f));
-        uiPaint.setColor(DVD_BLUE);
-        Paint.FontMetrics closeMetrics = uiPaint.getFontMetrics();
-        float closeBaseline = closeBounds.centerY()
-                - (closeMetrics.ascent + closeMetrics.descent) * 0.5f;
-        canvas.drawText("FECHAR", closeBounds.centerX(), closeBaseline, uiPaint);
+    private void drawVariableMark(Canvas canvas,String kind,int color,String title,RectF bounds,String label){
+        float radius=Math.min(bounds.width(),bounds.height())*0.2f;
+        uiPaint.setStyle(Paint.Style.FILL);uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTypeface(Typeface.create("sans-serif-black",Typeface.BOLD));
+        if("playstation".equals(kind)){
+            uiPaint.setColor(Color.rgb(0,83,159));canvas.drawRoundRect(bounds,dp(5f),dp(5f),uiPaint);
+            uiPaint.setColor(Color.WHITE);uiPaint.setTextSize(bounds.height()*0.67f);
+            canvas.drawText("PS",bounds.centerX(),bounds.centerY()+bounds.height()*0.22f,uiPaint);return;
+        }
+        if("nintendo".equals(kind)){
+            uiPaint.setColor(Color.rgb(230,0,18));canvas.drawRoundRect(bounds,bounds.height()*0.45f,bounds.height()*0.45f,uiPaint);
+            uiPaint.setColor(Color.WHITE);uiPaint.setTextSize(Math.min(bounds.width()*0.62f,bounds.height()*0.42f));
+            canvas.drawText("N",bounds.centerX(),bounds.centerY()+bounds.height()*0.15f,uiPaint);return;
+        }
+        if("sega".equals(kind)){
+            uiPaint.setColor(Color.rgb(0,94,184));uiPaint.setTextSize(Math.min(bounds.width()*0.9f,bounds.height()*0.58f));
+            canvas.drawText("SEGA",bounds.centerX(),bounds.centerY()+bounds.height()*0.2f,uiPaint);return;
+        }
+        if("bluray".equals(kind)||"disc".equals(kind)){
+            uiPaint.setColor(Color.rgb(28,78,139));canvas.drawCircle(bounds.centerX(),bounds.centerY(),Math.min(bounds.width(),bounds.height())*0.47f,uiPaint);
+            uiPaint.setStyle(Paint.Style.STROKE);uiPaint.setStrokeWidth(Math.max(dp(1f),bounds.width()*0.025f));
+            uiPaint.setColor(Color.rgb(120,202,255));canvas.drawCircle(bounds.centerX(),bounds.centerY(),Math.min(bounds.width(),bounds.height())*0.36f,uiPaint);
+            uiPaint.setStyle(Paint.Style.FILL);uiPaint.setColor(Color.WHITE);
+            uiPaint.setTextSize(Math.min(bounds.width()*0.37f,bounds.height()*0.22f));
+            canvas.drawText("disc".equals(kind)?(title.toLowerCase().contains("cd")?"CD":"DVD"):"BD",
+                    bounds.centerX(),bounds.centerY()+bounds.height()*0.08f,uiPaint);return;
+        }
+        if("windows".equals(kind)){
+            float gap=Math.min(bounds.width(),bounds.height())*0.06f;
+            float w=(bounds.width()*0.72f-gap)/2f,h=(bounds.height()*0.60f-gap)/2f;
+            float x=bounds.centerX()-w-gap*0.5f,y=bounds.centerY()-h-gap*0.5f;
+            int[] cs={Color.rgb(0,164,239),Color.rgb(124,187,0),Color.rgb(255,185,0),Color.rgb(243,83,37)};
+            for(int i=0;i<4;i++){float px=x+(i%2)*(w+gap),py=y+(i/2)*(h+gap);uiPaint.setColor(cs[i]);canvas.drawRect(px,py,px+w,py+h,uiPaint);}return;
+        }
+        if("xbox".equals(kind)){
+            uiPaint.setColor(Color.rgb(16,124,16));canvas.drawCircle(bounds.centerX(),bounds.centerY(),Math.min(bounds.width(),bounds.height())*0.47f,uiPaint);
+            uiPaint.setColor(Color.WHITE);uiPaint.setStrokeWidth(Math.max(dp(1.6f),bounds.width()*0.06f));uiPaint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawLine(bounds.left+bounds.width()*0.29f,bounds.top+bounds.height()*0.27f,bounds.right-bounds.width()*0.29f,bounds.bottom-bounds.height()*0.27f,uiPaint);
+            canvas.drawLine(bounds.right-bounds.width()*0.29f,bounds.top+bounds.height()*0.27f,bounds.left+bounds.width()*0.29f,bounds.bottom-bounds.height()*0.27f,uiPaint);return;
+        }
+        uiPaint.setColor(color);canvas.drawRoundRect(bounds,radius,radius,uiPaint);
+        uiPaint.setColor(Color.WHITE);uiPaint.setTextSize(Math.min(bounds.width()*0.72f,bounds.height()*0.64f));
+        String mark="category".equals(kind)?title:
+                "google".equals(kind)?"G":"youtube".equals(kind)?"▶":"chrome".equals(kind)?"◉":
+                "gmail".equals(kind)?"M":"maps".equals(kind)?"●":"photos".equals(kind)?"✿":
+                "drive".equals(kind)?"△":"calendar".equals(kind)?"31":"meet".equals(kind)?"▣":
+                "docs".equals(kind)?"D":"sheets".equals(kind)?"X":"slides".equals(kind)?"P":
+                "wallet".equals(kind)?"▤":"gemini".equals(kind)?"✦":"translate".equals(kind)?"文":
+                "earth".equals(kind)?"◎":"keep".equals(kind)?"●":"lens".equals(kind)?"⌕":
+                "games".equals(kind)?"⌘":"phone".equals(kind)?"☎":"home".equals(kind)?"⌂":
+                "clock".equals(kind)?"◷":"calculator".equals(kind)?"÷":"word".equals(kind)?"W":
+                "excel".equals(kind)?"X":"powerpoint".equals(kind)?"P":"outlook".equals(kind)?"O":
+                "teams".equals(kind)?"T":"onedrive".equals(kind)?"☁":"edge".equals(kind)?"e":
+                "copilot".equals(kind)?"✦":"onenote".equals(kind)?"N":"authenticator".equals(kind)?"✓":
+                "microsoft-app".equals(kind)?"M":"google-app".equals(kind)?"G":"•";
+        uiPaint.setTypeface(Typeface.create("sans-serif-black",Typeface.BOLD));
+        canvas.drawText(mark,bounds.centerX(),bounds.centerY()-(uiPaint.ascent()+uiPaint.descent())*0.5f,uiPaint);
     }
 
     @Override
@@ -1229,6 +1377,13 @@ public final class DvdBounceView extends View {
             touchMoved = false;
             touchColorCandidate = false;
             pendingLogoPress = false;
+
+            if (variablesPanelOpen) {
+                variableLastTouchY=touchY;
+                variableScrollRemainder=0f;
+                variableScrollGesture=false;
+                return true;
+            }
 
             if (settingsPanelOpen || modulesPanelOpen || interactivePanelOpen
                     || scorePanelOpen || interactiveScorePanelOpen || variablesPanelOpen
@@ -1254,7 +1409,22 @@ public final class DvdBounceView extends View {
         }
 
         if (action == MotionEvent.ACTION_MOVE) {
-            float movement = distance(touchX, touchY, pointerDownX, pointerDownY);
+            float movement=distance(touchX,touchY,pointerDownX,pointerDownY);
+            if(variablesPanelOpen){
+                if(variablesPage==1&&movement>touchSlop){
+                    variableScrollGesture=true;
+                    float delta=touchY-variableLastTouchY;
+                    variableScrollRemainder-=delta;
+                    float rowHeight=dp(37f);
+                    int steps=(int)(variableScrollRemainder/rowHeight);
+                    if(steps!=0){
+                        int max=Math.max(0,VariableSkinCatalog.itemCount(variableCategoryIndex)-variableVisibleItemCount);
+                        variableScrollOffset=Math.max(0,Math.min(max,variableScrollOffset+steps));
+                        variableScrollRemainder-=steps*rowHeight;invalidate();
+                    }
+                }
+                variableLastTouchY=touchY;return true;
+            }
             if (draggingLogo) {
                 moveDraggedLogo(touchX, touchY, event.getEventTime());
             } else if (pendingLogoPress && movement > touchSlop) {
@@ -1326,6 +1496,9 @@ public final class DvdBounceView extends View {
             } else if (settingsOptionBounds[1].contains(touchX, touchY)) {
                 settingsPanelOpen = false;
                 variablesPanelOpen = true;
+                variablesPage = 0;
+                variableCategoryIndex = -1;
+                variableScrollOffset = 0;
             } else if (settingsOptionBounds[2].contains(touchX, touchY)) {
                 settingsPanelOpen = false;
                 scorePanelOpen = true;
@@ -1419,27 +1592,35 @@ public final class DvdBounceView extends View {
             return true;
         }
 
-        if (variablesPanelOpen) {
-            if (closeBounds.contains(touchX, touchY)
-                    || !panelBounds.contains(touchX, touchY)) {
-                variablesPanelOpen = false;
-                settingsPanelOpen = true;
-                invalidate();
-                performClick();
-                return true;
+        if(variablesPanelOpen){
+            if(closeBounds.contains(touchX,touchY)||!panelBounds.contains(touchX,touchY)){
+                variablesPanelOpen=false;settingsPanelOpen=true;variablesPage=0;
+                invalidate();performClick();return true;
             }
-
-            for (int i = 0; i < SKIN_COUNT; i++) {
-                if (optionBounds[i].contains(touchX, touchY)) {
-                    setSkin(i);
-                    variablesPanelOpen = false;
-                    settingsPanelOpen = true;
-                    if (skinSelectedListener != null) {
-                        skinSelectedListener.onSkinSelected(skin);
+            if(variableScrollGesture){variableScrollGesture=false;invalidate();return true;}
+            if(variablesPage==0){
+                for(int i=0;i<variableCategoryBounds.length;i++)if(variableCategoryBounds[i].contains(touchX,touchY)){
+                    variableCategoryIndex=i;variablesPage=1;variableScrollOffset=0;variableScrollRemainder=0f;
+                    updateControlGeometry();invalidate();performClick();return true;
+                }
+            }else if(variableBackBounds.contains(touchX,touchY)){
+                variablesPage=0;variableCategoryIndex=-1;variableScrollOffset=0;
+                updateControlGeometry();invalidate();performClick();return true;
+            }else{
+                for(int i=0;i<variableVisibleItemCount;i++)if(variableItemBounds[i].contains(touchX,touchY)){
+                    int index=variableScrollOffset+i;
+                    VariableSkinCatalog.Item item=VariableSkinCatalog.item(variableCategoryIndex,index);
+                    if(item==null)return true;
+                    if("dvd-cd".equals(VariableSkinCatalog.category(variableCategoryIndex).id)){
+                        setSkin(index);
+                        if(skinSelectedListener!=null)skinSelectedListener.onSkinSelected(skin);
+                        if(variableSkinSelectedListener!=null)variableSkinSelectedListener.onVariableSkinSelected("");
+                    }else{
+                        setVariableSkin(item.id);
+                        if(variableSkinSelectedListener!=null)variableSkinSelectedListener.onVariableSkinSelected(item.id);
                     }
-                    invalidate();
-                    performClick();
-                    return true;
+                    variablesPanelOpen=false;variablesPage=0;variableCategoryIndex=-1;
+                    settingsPanelOpen=true;invalidate();performClick();return true;
                 }
             }
             return true;
