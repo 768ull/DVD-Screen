@@ -11,7 +11,9 @@ import java.util.Random;
 
 public final class DvdBounceView extends View {
     private static final float LOGO_ASPECT_RATIO = 263f / 117f;
-    private static final float SPEED_DP_PER_SECOND = 125f;
+    private static final float SPEED_DP_PER_SECOND = 70f;
+    private static final double FIXED_STEP_SECONDS = 1.0 / 120.0;
+    private static final double MAX_FRAME_DELTA_SECONDS = 1.0 / 30.0;
 
     private final Drawable logo;
     private final Random random = new Random();
@@ -23,7 +25,9 @@ public final class DvdBounceView extends View {
     private float logoWidth;
     private float logoHeight;
     private long previousFrameNanos;
+    private double frameAccumulator;
     private boolean initialized;
+    private boolean animationUnlocked;
 
     public DvdBounceView(Context context) {
         this(context, null);
@@ -40,12 +44,15 @@ public final class DvdBounceView extends View {
         }
         logo = source.mutate();
         logo.setTint(Color.WHITE);
+        setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
     @Override
     protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
         initialized = false;
+        previousFrameNanos = 0L;
+        frameAccumulator = 0.0;
         initializePosition(width, height);
     }
 
@@ -65,16 +72,38 @@ public final class DvdBounceView extends View {
             logoWidth = logoHeight * LOGO_ASPECT_RATIO;
         }
 
-        float availableX = Math.max(0f, width - logoWidth);
-        float availableY = Math.max(0f, height - logoHeight);
-        x = availableX == 0f ? 0f : random.nextFloat() * availableX;
-        y = availableY == 0f ? 0f : random.nextFloat() * availableY;
+        // During the startup hold the logo stays in a fixed, centered position.
+        x = Math.max(0f, (width - logoWidth) * 0.5f);
+        y = Math.max(0f, (height - logoHeight) * 0.5f);
 
         float speed = SPEED_DP_PER_SECOND * density;
         velocityX = speed;
-        velocityY = speed;
+        velocityY = speed * 0.82f;
         previousFrameNanos = 0L;
+        frameAccumulator = 0.0;
         initialized = true;
+    }
+
+    public void lockAnimation() {
+        animationUnlocked = false;
+        previousFrameNanos = 0L;
+        frameAccumulator = 0.0;
+        invalidate();
+    }
+
+    public void unlockAnimation() {
+        if (animationUnlocked || !initialized || getWidth() <= 0 || getHeight() <= 0) {
+            return;
+        }
+        animationUnlocked = true;
+        // A fresh clock origin prevents startup/resume time from becoming a jump.
+        previousFrameNanos = 0L;
+        frameAccumulator = 0.0;
+        postInvalidateOnAnimation();
+    }
+
+    public boolean isAnimationUnlocked() {
+        return animationUnlocked;
     }
 
     @Override
@@ -86,17 +115,16 @@ public final class DvdBounceView extends View {
             initializePosition(getWidth(), getHeight());
         }
         if (!initialized) {
-            postInvalidateOnAnimation();
             return;
         }
 
-        long now = System.nanoTime();
-        if (previousFrameNanos != 0L) {
-            float deltaSeconds = (now - previousFrameNanos) / 1_000_000_000f;
-            deltaSeconds = Math.max(0f, Math.min(deltaSeconds, 0.05f));
-            updatePosition(deltaSeconds);
+        if (animationUnlocked) {
+            updateFromFrameClock();
+        } else {
+            // No frame loop while frozen: the launch image is truly static.
+            previousFrameNanos = 0L;
+            frameAccumulator = 0.0;
         }
-        previousFrameNanos = now;
 
         int left = Math.round(x);
         int top = Math.round(y);
@@ -105,7 +133,39 @@ public final class DvdBounceView extends View {
                 top + Math.round(logoHeight));
         logo.draw(canvas);
 
-        postInvalidateOnAnimation();
+        if (animationUnlocked) {
+            postInvalidateOnAnimation();
+        }
+    }
+
+    private void updateFromFrameClock() {
+        long now = System.nanoTime();
+
+        if (previousFrameNanos == 0L) {
+            previousFrameNanos = now;
+            return;
+        }
+
+        long elapsedNanos = now - previousFrameNanos;
+        previousFrameNanos = now;
+
+        // Ignore long stalls (opening animations, app switching, missed frames).
+        // They must not be converted into a burst of logo movement.
+        if (elapsedNanos <= 0L || elapsedNanos > 100_000_000L) {
+            frameAccumulator = 0.0;
+            return;
+        }
+
+        double deltaSeconds = Math.min(
+                elapsedNanos / 1_000_000_000.0,
+                MAX_FRAME_DELTA_SECONDS
+        );
+        frameAccumulator += deltaSeconds;
+
+        while (frameAccumulator >= FIXED_STEP_SECONDS) {
+            updatePosition((float) FIXED_STEP_SECONDS);
+            frameAccumulator -= FIXED_STEP_SECONDS;
+        }
     }
 
     private void updatePosition(float deltaSeconds) {
