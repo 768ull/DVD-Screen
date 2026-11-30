@@ -139,8 +139,40 @@ jobs:
           test -s ps3/build/pkg/USRDIR/assets/dvd_video.bmp
           test -s ps3/build/pkg/USRDIR/assets/dvd_classic.bmp
           test -s ps3/dvd_screen_ps3.fake.self
+          test -s ps3/dvd_screen_ps3.gnpdrm.pkg
           file ps3/dvd_screen_ps3.pkg ps3/build/pkg/PARAM.SFO ps3/build/pkg/USRDIR/EBOOT.BIN ps3/dvd_screen_ps3.fake.self
           sha256sum ps3/dvd_screen_ps3.pkg ps3/build/pkg/USRDIR/EBOOT.BIN ps3/dvd_screen_ps3.fake.self
+
+      - name: Build aPS3e PKG variants and companion RAP
+        run: |
+          set -euxo pipefail
+
+          # Retail (finalized) copy of the original installer. package_finalize
+          # rewrites the PKG DRM type to free, which the CFW/HEN Package
+          # Installer and the aPS3e PKG loader require to accept NPDRM content
+          # without a RAP license.
+          cp ps3/dvd_screen_ps3.gnpdrm.pkg ps3/dvd_screen_ps3_retail.pkg
+          test -s ps3/dvd_screen_ps3_retail.pkg
+
+          # aPS3e PKG variant: the NPDRM EBOOT is replaced by the PSL1GHT fake
+          # SELF, so the emulator loads the game without any NPDRM license.
+          rm -rf ps3/build/pkg_aps3e
+          mkdir -p ps3/build/pkg_aps3e
+          cp -a ps3/build/pkg/. ps3/build/pkg_aps3e/
+          cp ps3/dvd_screen_ps3.fake.self ps3/build/pkg_aps3e/USRDIR/EBOOT.BIN
+          pkg --contentid UP0001-DVDS00001_00-0000000000000000 \
+            ps3/build/pkg_aps3e/ ps3/dvd_screen_ps3_aps3e.pkg >> /dev/null
+          package_finalize ps3/dvd_screen_ps3_aps3e.pkg
+          test -s ps3/dvd_screen_ps3_aps3e.pkg
+
+          # Companion RAP (zeroed) for emulators that still ask for a license
+          # file when installing NPDRM content.
+          python3 -c "import sys; sys.stdout.buffer.write(bytes(16))" \
+            > ps3/UP0001-DVDS00001_00-0000000000000000.rap
+
+          file ps3/dvd_screen_ps3_retail.pkg ps3/dvd_screen_ps3_aps3e.pkg \
+            ps3/UP0001-DVDS00001_00-0000000000000000.rap
+          sha256sum ps3/dvd_screen_ps3_retail.pkg ps3/dvd_screen_ps3_aps3e.pkg
 
       - name: Create data-disc ISO containing the installer
         run: |
@@ -184,11 +216,14 @@ jobs:
             gh release delete "$TAG" --yes --cleanup-tag
           fi
           gh release create "$TAG" \
+            ps3/dvd_screen_ps3_folder.zip \
+            ps3/dvd_screen_ps3_aps3e.pkg \
+            ps3/UP0001-DVDS00001_00-0000000000000000.rap \
+            ps3/dvd_screen_ps3_retail.pkg \
             ps3/dvd_screen_ps3.pkg \
             ps3/dvd_screen_ps3.iso \
-            ps3/dvd_screen_ps3_folder.zip \
             ps3/build/pkg/USRDIR/EBOOT.BIN \
             --title "DVD Screen para PS3 — PKG, ISO e variantes aPS3e" \
-            --notes "Versao nativa PPU/SDL2. O PKG e o instalador homebrew. A ISO e uma ISO de dados com o instalador dentro; ela nao e uma ISO de jogo PS3 bootavel. Requer PS3 com CFW/HEN compativel. A pasta dvd_screen_ps3_folder.zip usa o fake SELF tipo 4 do PSL1GHT para teste como homebrew no carregador de pastas do aPS3e, sem depender de RAP NPDRM. O PKG continua usando NPDRM e pode exigir RAP correspondente no aPS3e. A inicializacao nao foi validada dentro do emulador. A compilacao passou pelos testes e verificacoes do pacote; nao houve teste em hardware PS3 ou no aPS3e nesta execucao." \
+            --notes "Versao nativa PPU/SDL2. Ordem de teste no aPS3e: (1) dvd_screen_ps3_folder.zip extrai a pasta DVDS00001 com fake SELF para config/games, sem licenca; (2) dvd_screen_ps3_aps3e.pkg instala pelo menu Install RAP/PKG e traz o fake SELF dentro do PKG, sem licenca NPDRM; (3) se o emulador pedir licenca para um PKG NPDRM, instale o RAP zerado da release pelo mesmo menu. dvd_screen_ps3_retail.pkg e a copia finalizada (DRM livre) do instalador para PS3 fisico com CFW/HEN. A ISO e uma ISO de dados com o instalador dentro; nao e uma ISO de jogo bootavel. A inicializacao no emulador continua sem validacao oficial; o aplicativo grava dvd-screen.log para diagnostico. A compilacao passou pelos testes e verificacoes do pacote." \
             --latest
           echo "Release publicada: https://github.com/768ull/DVD-Screen/releases/tag/$TAG"

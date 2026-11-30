@@ -29,18 +29,22 @@ A compilação gera `ps3/dvd_screen_ps3.pkg`. O pacote contém `PARAM.SFO`, `ICO
 
 ## PKG, ISO e formato de pasta
 
-O **PKG** é o instalador homebrew para PS3 com CFW/HEN compatível.
+A release publica as seguintes formas de instalar o aplicativo:
+
+- `dvd_screen_ps3_folder.zip`: pasta `DVDS00001` na raiz do ZIP, com **fake SELF tipo 4 do PSL1GHT** no lugar do executável. É a versão indicada para testar no **aPS3e** porque não depende de licença NPDRM.
+- `dvd_screen_ps3_aps3e.pkg`: instalador com **fake SELF dentro do PKG**, para testar o formato PKG no aPS3e sem depender de licença NPDRM.
+- `UP0001-DVDS00001_00-0000000000000000.rap`: RAP zerado que acompanha a release. Se o emulador pedir licença depois de instalar um PKG com executável NPDRM, instale este arquivo pelo mesmo menu **Install RAP/PKG** antes de abrir o jogo.
+- `dvd_screen_ps3.pkg`: instalador original, com `EBOOT.BIN` NPDRM de licença livre.
+- `dvd_screen_ps3_retail.pkg`: cópia **finalizada** do instalador original (passa pelo `package_finalize`, que grava o DRM tipo livre no PKG). É a versão indicada para PS3 físico com CFW/HEN e para emuladores que exigem DRM livre no PKG.
 
 O workflow também monta `dvd_screen_ps3.iso` como **ISO de dados** com o PKG e os arquivos de identificação. Essa ISO serve para arquivar ou transportar o instalador em uma mídia de dados; ela **não é uma ISO de jogo PS3 inicializável** e não deve ser aberta como jogo no aPS3e.
 
-O arquivo `dvd_screen_ps3_folder.zip` é a versão indicada para testar no **aPS3e**. Ele contém a pasta `DVDS00001` diretamente na raiz do ZIP e usa um **fake SELF tipo 4 do PSL1GHT** no lugar do executável NPDRM do PKG. Assim, o teste como homebrew em formato de pasta não depende de um RAP NPDRM.
+### Teste no aPS3e (ordem recomendada)
 
-1. Baixe `dvd_screen_ps3_folder.zip` na página de releases.
-2. Extraia o ZIP. Deve aparecer imediatamente a pasta `DVDS00001`.
-3. Copie somente essa pasta para `Android/data/aenu.aps3e/files/aps3e/config/games`, usando o gerenciador interno do aPS3e.
-4. Atualize a lista de jogos e inicie **DVD Screen**.
+1. **Formato de pasta:** baixe `dvd_screen_ps3_folder.zip` na página de releases, extraia o ZIP (deve aparecer imediatamente a pasta `DVDS00001`), copie somente essa pasta para `Android/data/aenu.aps3e/files/aps3e/config/games` usando o gerenciador interno do aPS3e, atualize a lista de jogos e inicie **DVD Screen**.
+2. **Formato PKG:** instale `dvd_screen_ps3_aps3e.pkg` pelo menu **Install RAP/PKG** do aPS3e. Se o jogo não abrir ou o emulador fechar, instale também `UP0001-DVDS00001_00-0000000000000000.rap` pelo mesmo menu e tente novamente.
 
-**Não use a ISO para abrir o aplicativo no aPS3e.** A ISO é apenas um disco de dados que transporta o PKG. O PKG usa NPDRM e pode exigir a licença RAP correspondente no aPS3e; por isso, para esse teste, use a pasta com fake SELF acima. A FAQ do emulador explica os requisitos de licença para PKG e chave para jogos em pasta: https://github.com/aenu1/aps3e/wiki/FAQ-for-aPS3e_EN.
+**Não use a ISO para abrir o aplicativo no aPS3e.** A ISO é apenas um disco de dados que transporta o PKG. A FAQ do emulador explica os requisitos de licença para PKG e chave para jogos em pasta: https://github.com/aenu1/aps3e/wiki/FAQ-for-aPS3e_EN.
 
 ## Diagnóstico de inicialização
 
