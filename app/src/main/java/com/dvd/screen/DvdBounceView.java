@@ -101,8 +101,9 @@ public final class DvdBounceView extends View {
     private final RectF[] optionBounds = {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
+    // Seven settings rows are rendered and hit-tested (indexes 0 through 6).
     private final RectF[] settingsOptionBounds = {
-            new RectF(), new RectF(), new RectF(),
+            new RectF(), new RectF(), new RectF(), new RectF(),
             new RectF(), new RectF(), new RectF()
     };
 
