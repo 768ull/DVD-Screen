@@ -1,0 +1,36 @@
+plugins {
+    id "com.android.application"
+}
+
+def requestedVersionCode = (project.findProperty("VERSION_CODE") ?: "1").toInteger()
+def requestedVersionName = (project.findProperty("VERSION_NAME") ?: "1.0.0").toString()
+
+android {
+    namespace "com.dvd.screen"
+    compileSdk 35
+    buildToolsVersion "35.0.0"
+
+    defaultConfig {
+        applicationId "com.dvd.screen"
+        minSdk 23
+        targetSdk 35
+        versionCode requestedVersionCode
+        versionName requestedVersionName
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+        release {
+            minifyEnabled false
+            // A release APK is signed by apksigner in GitHub Actions, after Gradle.
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

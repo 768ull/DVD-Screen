@@ -1,0 +1,95 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build APKs
+        run: |
+          gradle --no-daemon --stacktrace \
+            -PVERSION_CODE="$GITHUB_RUN_NUMBER" \
+            -PVERSION_NAME="1.$GITHUB_RUN_NUMBER.0" \
+            assembleDebug assembleRelease
+
+      - name: Sign release APK with V1, V2, V3 and V4
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/dvd-screen-release.jks"
+          INPUT="app/build/outputs/apk/release/app-release-unsigned.apk"
+          OUTPUT="app/build/outputs/apk/release/DVD-Screen-release.apk"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --v4-signing-enabled true \
+            --out "$OUTPUT" \
+            "$INPUT"
+          "$APKSIGNER" verify --verbose --print-certs "$OUTPUT"
+          test -s "$OUTPUT.idsig"
+          echo "APK assinado e arquivo de assinatura V4 (.idsig) criado."
+
+      - name: Upload debug APK (test build; not for update installs)
+        uses: actions/upload-artifact@v4
+        with:
+          name: DVD-Screen-debug-${{ github.run_number }
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload signed release APK and V4 signature
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }
+        uses: actions/upload-artifact@v4
+        with:
+          name: DVD-Screen-release-${{ github.run_number }
+          path: |
+            app/build/outputs/apk/release/DVD-Screen-release.apk
+            app/build/outputs/apk/release/DVD-Screen-release.apk.idsig
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Explain release signing setup
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }
+        run: |
+          echo "::notice::O APK de depuração foi gerado. Configure os quatro segredos ANDROID_* no GitHub para produzir a versão de lançamento assinada para atualização por cima."

@@ -1,1 +1,51 @@
-# DVD-Screen
+# DVD Screen
+
+Aplicativo Android nativo que reproduz o protetor de tela clássico do logotipo DVD Video.
+
+## O que está implementado
+
+- Interface 100% nativa em Java/Android (View, Canvas e VectorDrawable), sem WebView, navegador ou conteúdo remoto.
+- Orientação horizontal (landscape), tela cheia imersiva e tela mantida ligada durante a animação.
+- Fundo preto; o logotipo DVD quica nas quatro bordas e muda para uma cor viva aleatória ao colidir.
+- Movimento calculado pelo tempo real entre quadros, para manter a velocidade consistente em telas com taxas de atualização diferentes.
+- Logo vetorial incluído dentro do APK. O app funciona offline.
+
+## Referências usadas
+
+A lógica de colisão e mudança de cor foi portada das implementações deste proprietário:
+
+- [DVD-Screensaver-Simulator](https://github.com/768ull/DVD-Screensaver-Simulator) — movimento por eixos, inversão de direção e mudança de cor nas colisões.
+- [dvd-screensaver](https://github.com/768ull/dvd-screensaver) — fundo preto, logotipo vetorial DVD e cores aleatórias após mudar de direção.
+
+O segundo repositório declara licença MIT. O aviso de copyright e a licença foram preservados em THIRD_PARTY_NOTICES.md.
+
+## Construção
+
+O workflow Build Android APK compila o projeto automaticamente em cada envio para main e também pode ser iniciado manualmente em Actions.
+
+- O artefato DVD-Screen-debug-* é apenas para teste. Ele usa a chave de depuração efêmera do runner e não deve ser usado como base de atualizações.
+- O artefato DVD-Screen-release-* é produzido quando os quatro segredos de assinatura abaixo estão configurados. Ele contém o APK assinado e o arquivo separado .idsig da assinatura V4.
+
+## Assinatura e atualizações
+
+Para instalar uma atualização por cima de um APK existente, o Android exige que o novo APK tenha o mesmo certificado de assinatura do APK instalado. A chave privada não pode ser recuperada de um APK já assinado. Como este repositório começou sem código ou keystore, uma chave nova criada para este projeto passa a ser a identidade de assinatura das versões futuras, mas não substitui a chave de outro APK já instalado.
+
+Configure estes segredos em Settings → Secrets and variables → Actions:
+
+- ANDROID_KEYSTORE_BASE64: keystore .jks codificado em Base64.
+- ANDROID_KEYSTORE_PASSWORD: senha do keystore.
+- ANDROID_KEY_ALIAS: alias da chave.
+- ANDROID_KEY_PASSWORD: senha da chave.
+
+Nunca envie o keystore nem suas senhas ao repositório público. Guarde uma cópia offline e use sempre a mesma chave nas próximas versões. O workflow ativa V1, V2, V3 e V4; V4 é entregue separadamente como DVD-Screen-release.apk.idsig.
+
+Consulte docs/SIGNING.md para instruções de configuração e limitações de atualização.
+
+## Arquivo .scr enviado para análise
+
+O arquivo anexado foi identificado como um executável PE32+ x86-64 do Windows, com subsistema de console e sem diretório de recursos do PE. Ele não é uma imagem de logotipo nem um recurso Android e não foi executado nem embutido no APK. A animação Android usa o vetor local do projeto dvd-screensaver.
+
+## Requisitos
+
+- Android 6.0 (API 23) ou superior.
+- Java 17 e Android SDK Platform 35 para compilar.
