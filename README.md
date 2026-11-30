@@ -11,6 +11,7 @@ Aplicativo Android nativo que reproduz o protetor de tela clássico do logotipo 
 - Movimento na velocidade clássica aproximada de 125 dp/s, baseada nos 2 pixels por intervalo de 16 ms do simulador original, com passos fixos de 1/120 s; atrasos longos são descartados em vez de virarem saltos ou acelerações. A animação não consome quadros enquanto está bloqueada.
 - Logo vetorial incluído dentro do APK. O app funciona offline.
 - Botão circular de configurações no canto superior direito, desenhado pela própria interface do DVD Screen com Canvas; a animação ocupa a tela inteira. O painel de configurações foi reorganizado em cartões maiores e duas colunas para evitar que os recursos fiquem comprimidos. As opções de aparência também usam uma grade com nomes legíveis e descrição da opção selecionada. O painel de modo interativo distribui os controles em duas colunas. A tela inclui as cinco skins originais de DVD/CD, três opções extras em emoji (CD 💿, DVD 📀 e disquete 💾) e um prato metálico de HD mecânico com a inscrição **[Rígido]** e um único reflexo suave de luz. Não usa o widget Button nem o AlertDialog do sistema. As escolhas são salvas no aparelho.
+- Botão translúcido **Mini game** no canto superior esquerdo, independente das configurações. Abre um Jogo da Velha offline com os símbolos 💿 (CD) e 📀 (DVD), modo de duas pessoas no mesmo aparelho ou contra a máquina, destaque dourado das três casas vencedoras e placar automático e persistente separado para cada disco. A máquina prioriza vitória e bloqueio de jogadas imediatas.
 
 ## Referências usadas
 

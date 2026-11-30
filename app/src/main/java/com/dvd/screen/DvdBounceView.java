@@ -134,6 +134,18 @@ public final class DvdBounceView extends View {
     private float hardDriveShaderSize = -1f;
     private final Path hardDriveClipPath = new Path();
     private final RectF settingsButtonBounds = new RectF();
+    private final RectF miniGameButtonBounds = new RectF();
+    private final RectF miniGamePanelBounds = new RectF();
+    private final RectF miniGameGridBounds = new RectF();
+    private final RectF miniGameTwoPlayerBounds = new RectF();
+    private final RectF miniGameCpuBounds = new RectF();
+    private final RectF miniGameNewRoundBounds = new RectF();
+    private final RectF miniGameBackBounds = new RectF();
+    private final RectF[] miniGameCellBounds = {
+            new RectF(), new RectF(), new RectF(),
+            new RectF(), new RectF(), new RectF(),
+            new RectF(), new RectF(), new RectF()
+    };
     private final RectF panelBounds = new RectF();
     private final RectF closeBounds = new RectF();
     private final RectF[] optionBounds = {
@@ -173,6 +185,16 @@ public final class DvdBounceView extends View {
     private double frameAccumulator;
     private boolean initialized;
     private boolean animationUnlocked;
+    private boolean miniGamePanelOpen;
+    private boolean miniGameCpuMode;
+    private boolean miniGameOver;
+    private boolean miniGameDraw;
+    private int miniGameCurrentPlayer = 1;
+    private int miniGameWinner;
+    private final int[] miniGameBoard = new int[9];
+    private final int[] miniGameWinningLine = {-1, -1, -1};
+    private int miniGameCdWins;
+    private int miniGameDvdWins;
     private boolean settingsPanelOpen;
     private boolean modulesPanelOpen;
     private boolean interactivePanelOpen;
@@ -237,6 +259,10 @@ public final class DvdBounceView extends View {
         setFocusable(true);
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         cieColorGenerator = new Cie1931ColorGenerator(context);
+        android.content.SharedPreferences gamePreferences =
+                context.getSharedPreferences("dvd_screen_settings", Context.MODE_PRIVATE);
+        miniGameCdWins = Math.max(0, gamePreferences.getInt("mini_game_cd_wins", 0));
+        miniGameDvdWins = Math.max(0, gamePreferences.getInt("mini_game_dvd_wins", 0));
 
         logoTextPaint.setColor(logoColor);
         logoTextPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -527,6 +553,12 @@ public final class DvdBounceView extends View {
                 buttonLeft + buttonDiameter,
                 buttonTop + buttonDiameter
         );
+        miniGameButtonBounds.set(
+                buttonMargin,
+                buttonTop,
+                buttonMargin + buttonDiameter,
+                buttonTop + buttonDiameter
+        );
 
         // Use almost the full landscape viewport instead of a narrow, fixed-size dialog.
         float panelWidth = Math.min(dp(680f), Math.max(dp(250f), width - dp(24f)));
@@ -538,6 +570,8 @@ public final class DvdBounceView extends View {
 
         float contentTop = panelTop + dp(68f);
         float contentBottom = panelBounds.bottom - dp(50f);
+
+        updateMiniGameGeometry(width, height);
 
         // The nine skins are shown as a two-column catalogue; the final HD
         // option spans the width so its longer name remains easy to read.
@@ -554,6 +588,66 @@ public final class DvdBounceView extends View {
                 panelBounds.right - dp(16f),
                 panelBounds.bottom - dp(10f)
         );
+    }
+
+    private void updateMiniGameGeometry(float width, float height) {
+        float inset = Math.min(dp(10f), Math.max(dp(2f), Math.min(width, height) * 0.04f));
+        miniGamePanelBounds.set(inset, inset,
+                Math.max(inset + dp(1f), width - inset),
+                Math.max(inset + dp(1f), height - inset));
+
+        float availableBoard = Math.min(
+                miniGamePanelBounds.height() - dp(26f),
+                miniGamePanelBounds.width() * 0.43f
+        );
+        float boardSize = Math.max(dp(66f), Math.min(dp(174f), availableBoard));
+        float boardLeft = miniGamePanelBounds.left + dp(14f);
+        float boardTop = miniGamePanelBounds.centerY() - boardSize * 0.5f;
+        miniGameGridBounds.set(boardLeft, boardTop,
+                boardLeft + boardSize, boardTop + boardSize);
+
+        float cellGap = dp(4f);
+        float cellSize = (boardSize - cellGap * 2f) / 3f;
+        for (int i = 0; i < miniGameCellBounds.length; i++) {
+            int row = i / 3;
+            int column = i % 3;
+            float left = boardLeft + column * (cellSize + cellGap);
+            float top = boardTop + row * (cellSize + cellGap);
+            miniGameCellBounds[i].set(left, top, left + cellSize, top + cellSize);
+        }
+
+        float controlsLeft = miniGameGridBounds.right + dp(14f);
+        float controlsRight = miniGamePanelBounds.right - dp(12f);
+        if (controlsRight < controlsLeft + dp(72f)) {
+            controlsLeft = miniGamePanelBounds.left + boardSize + dp(10f);
+        }
+        float controlsWidth = Math.max(dp(72f), controlsRight - controlsLeft);
+        float headerTop = miniGamePanelBounds.top + dp(12f);
+        float modeTop = miniGamePanelBounds.top + dp(66f);
+        float buttonHeight = Math.min(dp(27f), Math.max(dp(20f),
+                miniGamePanelBounds.height() * 0.18f));
+        float halfGap = dp(5f);
+        float halfWidth = (controlsWidth - halfGap) * 0.5f;
+        miniGameTwoPlayerBounds.set(controlsLeft, modeTop,
+                controlsLeft + halfWidth, modeTop + buttonHeight);
+        miniGameCpuBounds.set(controlsLeft + halfWidth + halfGap, modeTop,
+                controlsRight, modeTop + buttonHeight);
+
+        float bottom = miniGamePanelBounds.bottom - dp(10f);
+        float actionTop = Math.max(modeTop + buttonHeight + dp(7f), bottom - dp(30f));
+        float actionGap = dp(6f);
+        float newRoundWidth = Math.min(dp(112f), controlsWidth * 0.58f);
+        miniGameNewRoundBounds.set(controlsLeft, actionTop,
+                controlsLeft + newRoundWidth, bottom);
+        miniGameBackBounds.set(
+                Math.max(controlsLeft + newRoundWidth + actionGap, controlsRight - dp(74f)),
+                actionTop, controlsRight, bottom
+        );
+        if (miniGameBackBounds.left >= miniGameBackBounds.right) {
+            miniGameBackBounds.set(controlsRight - dp(64f), actionTop,
+                    controlsRight, bottom);
+            miniGameNewRoundBounds.right = miniGameBackBounds.left - actionGap;
+        }
     }
 
     private void layoutSettingsRows(RectF[] rows, float rowTop, float rowGap,
@@ -708,8 +802,11 @@ public final class DvdBounceView extends View {
             drawDvdLogo(canvas);
         }
 
+        drawMiniGameButton(canvas);
         drawSettingsButton(canvas);
-        if (settingsPanelOpen) {
+        if (miniGamePanelOpen) {
+            drawMiniGamePanel(canvas);
+        } else if (settingsPanelOpen) {
             drawSettingsPanel(canvas);
         } else if (modulesPanelOpen) {
             drawModulesPanel(canvas);
@@ -1113,6 +1210,33 @@ public final class DvdBounceView extends View {
         canvas.drawText(letter, centerX, textBaseline, uiPaint);
     }
 
+    private void drawMiniGameButton(Canvas canvas) {
+        float centerX = miniGameButtonBounds.centerX();
+        float centerY = miniGameButtonBounds.centerY();
+        float radius = miniGameButtonBounds.width() * 0.5f;
+
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(Color.argb(42, 22, 139, 255));
+        canvas.drawCircle(centerX, centerY, radius, uiPaint);
+
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(dp(1.2f));
+        uiPaint.setColor(DVD_BLUE);
+        canvas.drawCircle(centerX, centerY, radius, uiPaint);
+        uiPaint.setStrokeWidth(dp(0.8f));
+        uiPaint.setColor(Color.argb(85, 185, 225, 255));
+        canvas.drawCircle(centerX, centerY, radius - dp(2f), uiPaint);
+
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTextSize(dp(20f));
+        uiPaint.setColor(Color.WHITE);
+        Paint.FontMetrics metrics = uiPaint.getFontMetrics();
+        float baseline = centerY - (metrics.ascent + metrics.descent) * 0.5f;
+        canvas.drawText("🎮", centerX, baseline, uiPaint);
+    }
+
     private void drawSettingsButton(Canvas canvas) {
         float centerX = settingsButtonBounds.centerX();
         float centerY = settingsButtonBounds.centerY();
@@ -1160,6 +1284,305 @@ public final class DvdBounceView extends View {
         uiPaint.setColor(Color.argb(30, 22, 139, 255));
         canvas.drawCircle(centerX, centerY, dp(3f), uiPaint);
         uiPaint.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    private void drawMiniGamePanel(Canvas canvas) {
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(Color.argb(218, 0, 0, 0));
+        canvas.drawRect(0f, 0f, getWidth(), getHeight(), uiPaint);
+
+        uiPaint.setColor(PANEL_COLOR);
+        canvas.drawRoundRect(miniGamePanelBounds, dp(15f), dp(15f), uiPaint);
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(dp(1.2f));
+        uiPaint.setColor(Color.rgb(38, 69, 100));
+        canvas.drawRoundRect(miniGamePanelBounds, dp(15f), dp(15f), uiPaint);
+
+        // Board grid. Completed winning lines receive a bright outline around
+        // each of the three discs that formed the line.
+        for (int i = 0; i < miniGameCellBounds.length; i++) {
+            RectF cell = miniGameCellBounds[i];
+            boolean winningCell = isWinningCell(i);
+            uiPaint.setStyle(Paint.Style.FILL);
+            uiPaint.setColor(winningCell ? Color.rgb(47, 62, 39) : ROW_COLOR);
+            canvas.drawRoundRect(cell, dp(7f), dp(7f), uiPaint);
+
+            uiPaint.setStyle(Paint.Style.STROKE);
+            uiPaint.setStrokeWidth(winningCell ? dp(2f) : dp(0.8f));
+            uiPaint.setColor(winningCell
+                    ? Color.rgb(255, 202, 82) : Color.rgb(49, 61, 77));
+            canvas.drawRoundRect(cell, dp(7f), dp(7f), uiPaint);
+
+            int mark = miniGameBoard[i];
+            if (mark != 0) {
+                uiPaint.setStyle(Paint.Style.FILL);
+                uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                uiPaint.setTextAlign(Paint.Align.CENTER);
+                uiPaint.setTextSize(Math.min(dp(29f), cell.height() * 0.76f));
+                uiPaint.setColor(Color.WHITE);
+                Paint.FontMetrics metrics = uiPaint.getFontMetrics();
+                float baseline = cell.centerY() - (metrics.ascent + metrics.descent) * 0.5f;
+                canvas.drawText(mark == 1 ? "💿" : "📀", cell.centerX(), baseline, uiPaint);
+            }
+        }
+
+        float controlsLeft = miniGameGridBounds.right + dp(14f);
+        if (controlsLeft > miniGamePanelBounds.right - dp(80f)) {
+            controlsLeft = miniGamePanelBounds.left + dp(12f);
+        }
+        float controlsWidth = miniGamePanelBounds.right - dp(12f) - controlsLeft;
+        float headerSize = Math.min(dp(18f), Math.max(dp(13f), controlsWidth * 0.12f));
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(headerSize);
+        uiPaint.setColor(Color.WHITE);
+        canvas.drawText("JOGO DA VELHA",
+                controlsLeft, miniGamePanelBounds.top + dp(25f), uiPaint);
+
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(Math.min(dp(13f), Math.max(dp(10f), controlsWidth * 0.09f)));
+        uiPaint.setColor(Color.rgb(220, 228, 239));
+        canvas.drawText("💿 CD: " + miniGameCdWins,
+                controlsLeft, miniGamePanelBounds.top + dp(48f), uiPaint);
+        uiPaint.setTextAlign(Paint.Align.RIGHT);
+        canvas.drawText("📀 DVD: " + miniGameDvdWins,
+                miniGamePanelBounds.right - dp(14f), miniGamePanelBounds.top + dp(48f), uiPaint);
+
+        drawMiniGameModeButton(canvas, miniGameTwoPlayerBounds,
+                "2 JOGADORES", !miniGameCpuMode);
+        drawMiniGameModeButton(canvas, miniGameCpuBounds,
+                "VS MÁQUINA", miniGameCpuMode);
+
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(Math.min(dp(13f), Math.max(dp(10f), controlsWidth * 0.095f)));
+        uiPaint.setColor(Color.rgb(185, 199, 216));
+        String status;
+        if (miniGameWinner == 1) {
+            status = "💿 CD venceu!";
+        } else if (miniGameWinner == 2) {
+            status = "📀 DVD venceu!";
+        } else if (miniGameDraw) {
+            status = "EMPATE!";
+        } else if (miniGameCpuMode && miniGameCurrentPlayer == 1) {
+            status = "Sua vez: 💿";
+        } else if (miniGameCpuMode) {
+            status = "Máquina: 📀";
+        } else {
+            status = miniGameCurrentPlayer == 1 ? "Vez do CD: 💿" : "Vez do DVD: 📀";
+        }
+        String fittedStatus = ellipsizeMiniGameText(status, controlsWidth);
+        canvas.drawText(fittedStatus, controlsLeft, miniGamePanelBounds.centerY() + dp(5f), uiPaint);
+
+        drawMiniGameActionButton(canvas, miniGameNewRoundBounds, "NOVA PARTIDA", true);
+        drawMiniGameActionButton(canvas, miniGameBackBounds, "VOLTAR", false);
+    }
+
+    private String ellipsizeMiniGameText(String value, float maxWidth) {
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+        if (uiPaint.measureText(value) <= maxWidth) {
+            return value;
+        }
+        int end = value.length();
+        while (end > 0 && uiPaint.measureText(value.substring(0, end) + "…") > maxWidth) {
+            end--;
+        }
+        return end > 0 ? value.substring(0, end) + "…" : "";
+    }
+
+    private void drawMiniGameModeButton(Canvas canvas, RectF bounds,
+                                        String label, boolean selected) {
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(selected ? Color.rgb(20, 57, 88) : ROW_COLOR);
+        canvas.drawRoundRect(bounds, dp(6f), dp(6f), uiPaint);
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(selected ? dp(1.4f) : dp(0.8f));
+        uiPaint.setColor(selected ? DVD_BLUE : Color.rgb(65, 78, 95));
+        canvas.drawRoundRect(bounds, dp(6f), dp(6f), uiPaint);
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(Math.min(dp(10f), bounds.height() * 0.43f));
+        uiPaint.setColor(selected ? Color.WHITE : Color.rgb(174, 186, 201));
+        Paint.FontMetrics metrics = uiPaint.getFontMetrics();
+        float baseline = bounds.centerY() - (metrics.ascent + metrics.descent) * 0.5f;
+        String fitted = label;
+        while (fitted.length() > 3 && uiPaint.measureText(fitted) > bounds.width() - dp(6f)) {
+            fitted = fitted.substring(0, fitted.length() - 1);
+        }
+        canvas.drawText(fitted, bounds.centerX(), baseline, uiPaint);
+    }
+
+    private void drawMiniGameActionButton(Canvas canvas, RectF bounds,
+                                          String label, boolean primary) {
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(primary ? Color.rgb(20, 57, 88) : ROW_COLOR);
+        canvas.drawRoundRect(bounds, dp(6f), dp(6f), uiPaint);
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(dp(0.9f));
+        uiPaint.setColor(primary ? DVD_BLUE : Color.rgb(65, 78, 95));
+        canvas.drawRoundRect(bounds, dp(6f), dp(6f), uiPaint);
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(Math.min(dp(10f), bounds.height() * 0.43f));
+        uiPaint.setColor(Color.WHITE);
+        Paint.FontMetrics metrics = uiPaint.getFontMetrics();
+        float baseline = bounds.centerY() - (metrics.ascent + metrics.descent) * 0.5f;
+        String fitted = label;
+        while (fitted.length() > 3 && uiPaint.measureText(fitted) > bounds.width() - dp(6f)) {
+            fitted = fitted.substring(0, fitted.length() - 1);
+        }
+        canvas.drawText(fitted, bounds.centerX(), baseline, uiPaint);
+    }
+
+    private boolean isWinningCell(int index) {
+        return miniGameWinningLine[0] == index
+                || miniGameWinningLine[1] == index
+                || miniGameWinningLine[2] == index;
+    }
+
+    private void startNewMiniGameRound() {
+        for (int i = 0; i < miniGameBoard.length; i++) {
+            miniGameBoard[i] = 0;
+        }
+        miniGameWinningLine[0] = -1;
+        miniGameWinningLine[1] = -1;
+        miniGameWinningLine[2] = -1;
+        miniGameOver = false;
+        miniGameDraw = false;
+        miniGameWinner = 0;
+        miniGameCurrentPlayer = 1;
+        invalidate();
+    }
+
+    private void setMiniGameCpuMode(boolean enabled) {
+        if (miniGameCpuMode != enabled) {
+            miniGameCpuMode = enabled;
+            startNewMiniGameRound();
+        }
+    }
+
+    private void recordMiniGameWinner(int winner) {
+        miniGameWinner = winner;
+        miniGameOver = true;
+        if (winner == 1) {
+            miniGameCdWins++;
+        } else if (winner == 2) {
+            miniGameDvdWins++;
+        }
+        getContext().getSharedPreferences(
+                "dvd_screen_settings", Context.MODE_PRIVATE).edit()
+                .putInt("mini_game_cd_wins", miniGameCdWins)
+                .putInt("mini_game_dvd_wins", miniGameDvdWins)
+                .apply();
+    }
+
+    private boolean hasMiniGameWinningLine(int player) {
+        final int[][] lines = {
+                {0, 1, 2}, {3, 4, 5}, {6, 7, 8},
+                {0, 3, 6}, {1, 4, 7}, {2, 5, 8},
+                {0, 4, 8}, {2, 4, 6}
+        };
+        for (int[] line : lines) {
+            if (miniGameBoard[line[0]] == player
+                    && miniGameBoard[line[1]] == player
+                    && miniGameBoard[line[2]] == player) {
+                miniGameWinningLine[0] = line[0];
+                miniGameWinningLine[1] = line[1];
+                miniGameWinningLine[2] = line[2];
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void evaluateMiniGameBoard() {
+        if (hasMiniGameWinningLine(1)) {
+            recordMiniGameWinner(1);
+            return;
+        }
+        if (hasMiniGameWinningLine(2)) {
+            recordMiniGameWinner(2);
+            return;
+        }
+        for (int cell : miniGameBoard) {
+            if (cell == 0) {
+                miniGameCurrentPlayer = miniGameCurrentPlayer == 1 ? 2 : 1;
+                return;
+            }
+        }
+        miniGameDraw = true;
+        miniGameOver = true;
+    }
+
+    private void playMiniGameCell(int index) {
+        if (index < 0 || index >= miniGameBoard.length
+                || miniGameOver || miniGameBoard[index] != 0
+                || (miniGameCpuMode && miniGameCurrentPlayer != 1)) {
+            return;
+        }
+        miniGameBoard[index] = miniGameCurrentPlayer;
+        evaluateMiniGameBoard();
+
+        if (miniGameCpuMode && !miniGameOver && miniGameCurrentPlayer == 2) {
+            int cpuMove = chooseMiniGameCpuMove();
+            if (cpuMove >= 0) {
+                miniGameBoard[cpuMove] = 2;
+                evaluateMiniGameBoard();
+            }
+        }
+        invalidate();
+    }
+
+    private int chooseMiniGameCpuMove() {
+        int winningMove = findMiniGameTacticalMove(2);
+        if (winningMove >= 0) {
+            return winningMove;
+        }
+        int blockingMove = findMiniGameTacticalMove(1);
+        if (blockingMove >= 0) {
+            return blockingMove;
+        }
+        if (miniGameBoard[4] == 0) {
+            return 4;
+        }
+        int[] corners = {0, 2, 6, 8};
+        int[] sides = {1, 3, 5, 7};
+        int[] choices = new int[4];
+        int count = 0;
+        for (int cell : corners) {
+            if (miniGameBoard[cell] == 0) {
+                choices[count++] = cell;
+            }
+        }
+        if (count == 0) {
+            for (int cell : sides) {
+                if (miniGameBoard[cell] == 0) {
+                    choices[count++] = cell;
+                }
+            }
+        }
+        return count == 0 ? -1 : choices[random.nextInt(count)];
+    }
+
+    private int findMiniGameTacticalMove(int player) {
+        for (int i = 0; i < miniGameBoard.length; i++) {
+            if (miniGameBoard[i] == 0) {
+                miniGameBoard[i] = player;
+                boolean wins = hasMiniGameWinningLine(player);
+                miniGameWinningLine[0] = -1;
+                miniGameWinningLine[1] = -1;
+                miniGameWinningLine[2] = -1;
+                miniGameBoard[i] = 0;
+                if (wins) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     private void drawSettingsPanel(Canvas canvas) {
@@ -1526,8 +1949,9 @@ public final class DvdBounceView extends View {
             touchColorCandidate = false;
             pendingLogoPress = false;
 
-            if (settingsPanelOpen || modulesPanelOpen || interactivePanelOpen
+            if (miniGamePanelOpen || settingsPanelOpen || modulesPanelOpen || interactivePanelOpen
                     || scorePanelOpen || interactiveScorePanelOpen || variablesPanelOpen
+                    || miniGameButtonBounds.contains(touchX, touchY)
                     || settingsButtonBounds.contains(touchX, touchY)) {
                 return true;
             }
@@ -1611,6 +2035,29 @@ public final class DvdBounceView extends View {
             return true;
         }
         touchColorCandidate = false;
+
+        if (miniGamePanelOpen) {
+            if (miniGameBackBounds.contains(touchX, touchY)
+                    || !miniGamePanelBounds.contains(touchX, touchY)) {
+                miniGamePanelOpen = false;
+            } else if (miniGameTwoPlayerBounds.contains(touchX, touchY)) {
+                setMiniGameCpuMode(false);
+            } else if (miniGameCpuBounds.contains(touchX, touchY)) {
+                setMiniGameCpuMode(true);
+            } else if (miniGameNewRoundBounds.contains(touchX, touchY)) {
+                startNewMiniGameRound();
+            } else {
+                for (int i = 0; i < miniGameCellBounds.length; i++) {
+                    if (miniGameCellBounds[i].contains(touchX, touchY)) {
+                        playMiniGameCell(i);
+                        break;
+                    }
+                }
+            }
+            invalidate();
+            performClick();
+            return true;
+        }
 
         if (settingsPanelOpen) {
             if (closeBounds.contains(touchX, touchY)
@@ -1738,6 +2185,13 @@ public final class DvdBounceView extends View {
                     return true;
                 }
             }
+            return true;
+        }
+
+        if (miniGameButtonBounds.contains(touchX, touchY)) {
+            miniGamePanelOpen = true;
+            invalidate();
+            performClick();
             return true;
         }
 
