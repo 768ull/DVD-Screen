@@ -1228,17 +1228,19 @@ public final class DvdBounceView extends View {
             releaseVelocityY *= scale;
         }
 
-        interactivePhysicsActive = launch;
-        velocityX = releaseVelocityX;
-        velocityY = releaseVelocityY;
-        if (launch && touchMoved) {
+        // A tap is not a throw: keep the classic DVD drift so tapping to
+        // recolor the logo does not unexpectedly drop it under gravity.
+        boolean actualThrow = launch && (dragPathDistance > touchSlop || shookHard);
+        interactivePhysicsActive = actualThrow;
+        if (actualThrow) {
+            velocityX = releaseVelocityX;
+            velocityY = releaseVelocityY;
             increaseInteractiveScore();
-        }
-        if (!launch) {
+        } else {
             float speed = SPEED_DP_PER_SECOND
                     * getResources().getDisplayMetrics().density;
-            velocityX = velocityX < 0f ? -speed : speed;
-            velocityY = velocityY < 0f ? -speed : speed;
+            velocityX = speed;
+            velocityY = speed;
         }
         draggingLogo = false;
         recycleVelocityTracker();
