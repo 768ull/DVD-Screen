@@ -1,8 +1,11 @@
 package com.dvd.screen;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.RadialGradient;
@@ -60,7 +63,10 @@ public final class DvdBounceView extends View {
     public static final int SKIN_DVD_VIDEO_ALT = 2;
     public static final int SKIN_DVD_DISC = 3;
     public static final int SKIN_CD_DISC = 4;
-    private static final int SKIN_COUNT = 5;
+    public static final int SKIN_CD_EMOJI = 5;
+    public static final int SKIN_DVD_EMOJI = 6;
+    public static final int SKIN_FLOPPY_EMOJI = 7;
+    private static final int SKIN_COUNT = 8;
 
     private static final float LOGO_ASPECT_RATIO = 263f / 117f;
     private static final float ALT_ASPECT_RATIO = 263f / 145f;
@@ -86,14 +92,20 @@ public final class DvdBounceView extends View {
             "DVD Classico",
             "DVD Video (Alt)",
             "Disco DVD",
-            "Disco CD"
+            "Disco CD",
+            "CD  💿",
+            "DVD  📀",
+            "Disquete  💾"
     };
     private static final String[] SKIN_DESCRIPTIONS = {
             "Logotipo completo com VIDEO",
             "DVD com disco e furo central, sem VIDEO",
             "VIDEO separado abaixo do disco",
             "Disco DVD prateado com reflexos",
-            "Disco CD prateado com arco-iris"
+            "Disco CD prateado com arco-iris",
+            "Emoji de CD com troca de cores nas colisões",
+            "Emoji de DVD com troca de cores nas colisões",
+            "Emoji de disquete com troca de cores nas colisões"
     };
 
     private final Random random = new Random();
@@ -103,6 +115,10 @@ public final class DvdBounceView extends View {
     private final Paint discRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint discAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint discLabelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mediaEmojiPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private Bitmap mediaEmojiBitmap;
+    private int mediaEmojiBitmapSkin = -1;
+    private float mediaEmojiFilterHue = Float.NaN;
     private Shader discSurfaceShader;
     private Shader discSweepShader;
     private Shader discHubShader;
@@ -112,7 +128,8 @@ public final class DvdBounceView extends View {
     private final RectF panelBounds = new RectF();
     private final RectF closeBounds = new RectF();
     private final RectF[] optionBounds = {
-            new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
+            new RectF(), new RectF(), new RectF(), new RectF(),
+            new RectF(), new RectF(), new RectF(), new RectF()
     };
     private final RectF[] settingsOptionBounds = {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
@@ -382,6 +399,25 @@ public final class DvdBounceView extends View {
         return requestedSkin == SKIN_DVD_DISC || requestedSkin == SKIN_CD_DISC;
     }
 
+    private boolean isMediaEmojiSkin(int requestedSkin) {
+        return requestedSkin == SKIN_CD_EMOJI
+                || requestedSkin == SKIN_DVD_EMOJI
+                || requestedSkin == SKIN_FLOPPY_EMOJI;
+    }
+
+    private String mediaEmojiForSkin(int requestedSkin) {
+        switch (requestedSkin) {
+            case SKIN_CD_EMOJI:
+                return "💿";
+            case SKIN_DVD_EMOJI:
+                return "📀";
+            case SKIN_FLOPPY_EMOJI:
+                return "💾";
+            default:
+                return "";
+        }
+    }
+
     private int drawableForSkin(int requestedSkin) {
         switch (requestedSkin) {
             case SKIN_CLASSIC:
@@ -397,15 +433,15 @@ public final class DvdBounceView extends View {
         if (selectedModule == MODULE_MISTER_DVD) {
             return MISTER_LOGO_ASPECT_RATIO;
         }
-        if (isDiscSkin(skin)) {
+        if (isDiscSkin(skin) || isMediaEmojiSkin(skin)) {
             return DISC_ASPECT_RATIO;
         }
         return skin == SKIN_DVD_VIDEO_ALT ? ALT_ASPECT_RATIO : LOGO_ASPECT_RATIO;
     }
 
     private void loadSkinDrawable() {
-        if (isDiscSkin(skin)) {
-            // Disc skins are drawn directly with metallic gradients and labels.
+        if (isDiscSkin(skin) || isMediaEmojiSkin(skin)) {
+            // Physical discs and media emoji are rendered locally by Canvas.
             logo = null;
             logoTextPaint.setColor(logoColor);
             return;
@@ -425,7 +461,8 @@ public final class DvdBounceView extends View {
 
     public void setSkin(int requestedSkin) {
         int safeSkin = Math.max(0, Math.min(SKIN_COUNT - 1, requestedSkin));
-        if (skin == safeSkin && (logo != null || isDiscSkin(safeSkin))) {
+        if (skin == safeSkin && (logo != null || isDiscSkin(safeSkin)
+                || isMediaEmojiSkin(safeSkin))) {
             return;
         }
 
@@ -639,6 +676,10 @@ public final class DvdBounceView extends View {
                     misterColor);
             return;
         }
+        if (isMediaEmojiSkin(skin)) {
+            drawMediaEmoji(canvas);
+            return;
+        }
         if (isDiscSkin(skin)) {
             drawOpticalDisc(canvas);
             return;
@@ -662,6 +703,69 @@ public final class DvdBounceView extends View {
             float baseline = renderY + logoHeight - dp(3f);
             canvas.drawText("VIDEO", renderX + logoWidth * 0.5f, baseline, logoTextPaint);
         }
+    }
+
+    private void ensureMediaEmojiBitmap() {
+        if (mediaEmojiBitmap != null && mediaEmojiBitmapSkin == skin) {
+            return;
+        }
+        if (mediaEmojiBitmap != null) {
+            mediaEmojiBitmap.recycle();
+            mediaEmojiBitmap = null;
+        }
+
+        final int size = 512;
+        mediaEmojiBitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas emojiCanvas = new Canvas(mediaEmojiBitmap);
+        Paint emojiPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        emojiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        emojiPaint.setTextAlign(Paint.Align.CENTER);
+        emojiPaint.setTextSize(430f);
+        emojiPaint.setColor(Color.WHITE);
+        Paint.FontMetrics metrics = emojiPaint.getFontMetrics();
+        float baseline = size * 0.5f - (metrics.ascent + metrics.descent) * 0.5f;
+        emojiCanvas.drawText(mediaEmojiForSkin(skin), size * 0.5f, baseline, emojiPaint);
+        mediaEmojiBitmapSkin = skin;
+        mediaEmojiFilterHue = Float.NaN;
+    }
+
+    private void drawMediaEmoji(Canvas canvas) {
+        ensureMediaEmojiBitmap();
+
+        if (autoColorsEnabled && logoColor != Color.WHITE) {
+            float[] hsv = new float[3];
+            Color.colorToHSV(logoColor, hsv);
+            if (Float.isNaN(mediaEmojiFilterHue)
+                    || Math.abs(hueDistance(hsv[0], mediaEmojiFilterHue)) > 0.5f) {
+                mediaEmojiPaint.setColorFilter(
+                        new ColorMatrixColorFilter(createHueRotationMatrix(hsv[0])));
+                mediaEmojiFilterHue = hsv[0];
+            }
+        } else if (!Float.isNaN(mediaEmojiFilterHue)) {
+            mediaEmojiPaint.setColorFilter(null);
+            mediaEmojiFilterHue = Float.NaN;
+        }
+
+        RectF bounds = new RectF(renderX, renderY, renderX + logoWidth, renderY + logoHeight);
+        canvas.drawBitmap(mediaEmojiBitmap, null, bounds, mediaEmojiPaint);
+    }
+
+    private static ColorMatrix createHueRotationMatrix(float degrees) {
+        double radians = Math.toRadians(degrees);
+        float cos = (float) Math.cos(radians);
+        float sin = (float) Math.sin(radians);
+        return new ColorMatrix(new float[] {
+                0.213f + cos * 0.787f - sin * 0.213f,
+                0.715f - cos * 0.715f - sin * 0.715f,
+                0.072f - cos * 0.072f + sin * 0.928f, 0f, 0f,
+                0.213f - cos * 0.213f + sin * 0.143f,
+                0.715f + cos * 0.285f + sin * 0.140f,
+                0.072f - cos * 0.072f - sin * 0.283f, 0f, 0f,
+                0.213f - cos * 0.213f - sin * 0.787f,
+                0.715f - cos * 0.715f + sin * 0.715f,
+                0.072f + cos * 0.928f + sin * 0.072f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+        });
     }
 
     private void ensureDiscShaders(float radius) {
@@ -1828,6 +1932,13 @@ public final class DvdBounceView extends View {
     @Override
     protected void onDetachedFromWindow() {
         releaseBounceSound();
+        if (mediaEmojiBitmap != null) {
+            mediaEmojiBitmap.recycle();
+            mediaEmojiBitmap = null;
+            mediaEmojiBitmapSkin = -1;
+            mediaEmojiFilterHue = Float.NaN;
+            mediaEmojiPaint.setColorFilter(null);
+        }
         super.onDetachedFromWindow();
     }
 
