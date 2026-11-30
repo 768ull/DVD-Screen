@@ -26,6 +26,8 @@ final class MisterDvdModule {
     private static final long COLOR_INTERVAL_MS = 600L;
     private static final long CORNER_FLASH_MS = 750L;
     private static final float FRAMES_PER_SECOND = 60f;
+    // Match the classic DVD Screen pace (about 125 dp/s horizontally).
+    private static final float SPEED_SCALE = 2.4f;
 
     private final Random random = new Random();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -46,8 +48,8 @@ final class MisterDvdModule {
 
     void reset(float requestedDensity, float directionX, float directionY) {
         density = Math.max(0.5f, requestedDensity);
-        float sx = (14f / 16f) * FRAMES_PER_SECOND * density;
-        float sy = (9f / 16f) * FRAMES_PER_SECOND * density;
+        float sx = (14f / 16f) * FRAMES_PER_SECOND * SPEED_SCALE * density;
+        float sy = (9f / 16f) * FRAMES_PER_SECOND * SPEED_SCALE * density;
         velocityX = directionX < 0f ? -sx : sx;
         velocityY = directionY < 0f ? -sy : sy;
         paletteIndex = 0;
@@ -125,12 +127,14 @@ final class MisterDvdModule {
     }
 
     private float randomHorizontalSpeed(boolean movingLeftAfterRightWall) {
-        float speed = (12f + random.nextInt(4)) / 16f * FRAMES_PER_SECOND * density;
+        float speed = (12f + random.nextInt(4)) / 16f
+                * FRAMES_PER_SECOND * SPEED_SCALE * density;
         return movingLeftAfterRightWall ? -speed : speed;
     }
 
     private float randomVerticalSpeed(boolean movingUpAfterBottomWall) {
-        float speed = (8f + random.nextInt(4)) / 16f * FRAMES_PER_SECOND * density;
+        float speed = (8f + random.nextInt(4)) / 16f
+                * FRAMES_PER_SECOND * SPEED_SCALE * density;
         return movingUpAfterBottomWall ? -speed : speed;
     }
 

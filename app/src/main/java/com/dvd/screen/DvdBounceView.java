@@ -1676,7 +1676,7 @@ public final class DvdBounceView extends View {
         if (selectedModule == MODULE_DVD_ENGINE) {
             DvdMotionState step = DvdEngineModule.stepBounce(
                     x, y, velocityX, velocityY, maxX, maxY, animationAreaTop,
-                    deltaSeconds, 0.97f);
+                    deltaSeconds, 1.0f);
             applyEngineStep(step, false);
             return;
         }
