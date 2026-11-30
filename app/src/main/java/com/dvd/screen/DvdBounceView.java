@@ -74,6 +74,7 @@ public final class DvdBounceView extends View {
     private final Paint discLabelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Shader discSurfaceShader;
     private Shader discSweepShader;
+    private Shader discHubShader;
     private float discShaderSize = -1f;
     private int discShaderSkin = -1;
     private final RectF settingsButtonBounds = new RectF();
@@ -461,6 +462,11 @@ public final class DvdBounceView extends View {
                 skin == SKIN_DVD_DISC ? dvdSpectrum : cdSpectrum,
                 null
         );
+        discHubShader = new RadialGradient(
+                radius - radius * 0.025f, radius - radius * 0.035f, radius * 0.19f,
+                new int[] {Color.WHITE, Color.rgb(165, 176, 190), Color.rgb(232, 237, 244)},
+                null, Shader.TileMode.CLAMP
+        );
         discShaderSize = logoWidth;
         discShaderSkin = skin;
     }
@@ -520,11 +526,7 @@ public final class DvdBounceView extends View {
                     center, center + radius * 0.285f, discLabelPaint);
         }
 
-        discPaint.setShader(new RadialGradient(
-                center - radius * 0.025f, center - radius * 0.035f, radius * 0.19f,
-                new int[] {Color.WHITE, Color.rgb(165, 176, 190), Color.rgb(232, 237, 244)},
-                null, Shader.TileMode.CLAMP
-        ));
+        discPaint.setShader(discHubShader);
         canvas.drawCircle(center, center, radius * 0.155f, discPaint);
         discPaint.setShader(null);
         discAccentPaint.setStrokeWidth(Math.max(dp(0.8f), radius * 0.009f));
@@ -1081,7 +1083,6 @@ public final class DvdBounceView extends View {
             logo.setTint(logoColor);
         }
         logoTextPaint.setColor(logoColor);
-        discShaderSize = -1f;
         invalidate();
     }
 
