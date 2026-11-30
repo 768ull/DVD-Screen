@@ -4,24 +4,20 @@
 .SUFFIXES:
 
 LOCAL_ONLY_GOALS := test audit assets prepare-package clean
-ifeq ($(strip $(PSL1GHT)),)
-ifneq ($(strip $(filter-out $(LOCAL_ONLY_GOALS),$(MAKECMDGOALS))),)
-$(error "Set PSL1GHT to the PSL1GHT SDK directory")
-endif
+HOST_ONLY_BUILD := 0
 ifneq ($(strip $(MAKECMDGOALS)),)
 ifeq ($(strip $(filter-out $(LOCAL_ONLY_GOALS),$(MAKECMDGOALS))),)
 HOST_ONLY_BUILD := 1
 endif
-else
+endif
+
+ifeq ($(HOST_ONLY_BUILD),0)
+ifeq ($(strip $(PSL1GHT)),)
 $(error "Set PSL1GHT to the PSL1GHT SDK directory")
 endif
-else
 ifeq ($(strip $(PS3DEV)),)
 $(error "Set PS3DEV to the PS3 toolchain directory")
 endif
-endif
-
-ifneq ($(strip $(PSL1GHT)),)
 ifeq ($(origin LD),default)
 LD := ppu-gcc
 endif
@@ -56,7 +52,7 @@ SDL2_CONFIG_LIBS := $(shell $(SDL2_CONFIG) --libs | sed 's/-Wl,--no-undefined//g
 LIBS += $(SDL2_CONFIG_LIBS)
 endif
 
-ifneq ($(strip $(PSL1GHT)),)
+ifneq ($(HOST_ONLY_BUILD),1)
 include $(PSL1GHT)/ppu_rules
 CXXFLAGS += $(LIBPSL1GHT_INC)
 LIBPATHS += $(LIBPSL1GHT_LIB)
