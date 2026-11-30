@@ -8,10 +8,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.media.AudioAttributes;
-import android.media.AudioFormat;
-import android.media.AudioManager;
-import android.media.AudioTrack;
-import android.media.ToneGenerator;
+import android.media.SoundPool;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
@@ -97,8 +94,10 @@ public final class DvdBounceView extends View {
     private OnScoreChangedListener scoreChangedListener;
     private OnSoundEnabledChangedListener soundEnabledChangedListener;
 
-    private AudioTrack bounceAudioTrack;
-    private ToneGenerator fallbackToneGenerator;
+    private SoundPool bounceSoundPool;
+    private int bounceSoundId;
+    private volatile boolean bounceSoundLoaded;
+    private float lastLogoHue = -1f;
 
     public DvdBounceView(Context context) {
         this(context, null);
@@ -318,7 +317,6 @@ public final class DvdBounceView extends View {
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         canvas.drawColor(Color.BLACK);
-        updateControlGeometry();
 
         if (!initialized) {
             initializePosition(getWidth(), (int) animationAreaHeight);
@@ -753,11 +751,12 @@ public final class DvdBounceView extends View {
         long elapsedNanos = now - previousFrameNanos;
         previousFrameNanos = now;
 
-        if (elapsedNanos <= 0L || elapsedNanos > 100_000_000L) {
-            frameAccumulator = 0.0;
+        if (elapsedNanos <= 0L) {
             return;
         }
 
+        // Clamp long frames instead of dropping the entire frame. This avoids
+        // a visible pause after a brief Android scheduling hiccup.
         double deltaSeconds = Math.min(
                 elapsedNanos / 1_000_000_000.0,
                 MAX_FRAME_DELTA_SECONDS
@@ -771,34 +770,48 @@ public final class DvdBounceView extends View {
     }
 
     private void updatePosition(float deltaSeconds) {
-        x += velocityX * deltaSeconds;
-        y += velocityY * deltaSeconds;
-
-        boolean bounced = false;
         float maxX = Math.max(0f, getWidth() - logoWidth);
         float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
+        float nextX = x + velocityX * deltaSeconds;
+        float nextY = y + velocityY * deltaSeconds;
+        boolean hitHorizontalWall = false;
+        boolean hitVerticalWall = false;
 
-        if (x <= 0f) {
+        // Detect travel direction as well as edge crossing. This also catches
+        // the frame that lands exactly on the wall.
+        if (maxX > 0f) {
+            if (nextX <= 0f && velocityX < 0f) {
+                x = 0f;
+                velocityX = Math.abs(velocityX);
+                hitHorizontalWall = true;
+            } else if (nextX >= maxX && velocityX > 0f) {
+                x = maxX;
+                velocityX = -Math.abs(velocityX);
+                hitHorizontalWall = true;
+            } else {
+                x = clamp(nextX, 0f, maxX);
+            }
+        } else {
             x = 0f;
-            velocityX = Math.abs(velocityX);
-            bounced = true;
-        } else if (x >= maxX) {
-            x = maxX;
-            velocityX = -Math.abs(velocityX);
-            bounced = true;
         }
 
-        if (y <= animationAreaTop) {
+        if (maxY > animationAreaTop) {
+            if (nextY <= animationAreaTop && velocityY < 0f) {
+                y = animationAreaTop;
+                velocityY = Math.abs(velocityY);
+                hitVerticalWall = true;
+            } else if (nextY >= maxY && velocityY > 0f) {
+                y = maxY;
+                velocityY = -Math.abs(velocityY);
+                hitVerticalWall = true;
+            } else {
+                y = clamp(nextY, animationAreaTop, maxY);
+            }
+        } else {
             y = animationAreaTop;
-            velocityY = Math.abs(velocityY);
-            bounced = true;
-        } else if (y >= maxY) {
-            y = maxY;
-            velocityY = -Math.abs(velocityY);
-            bounced = true;
         }
 
-        if (bounced) {
+        if (hitHorizontalWall || hitVerticalWall) {
             changeLogoColor();
             increaseScore();
             playBounceSound();
@@ -816,105 +829,50 @@ public final class DvdBounceView extends View {
     }
 
     private void initializeBounceSound() {
-        final int sampleRate = 22050;
-        final float durationSeconds = 0.17f;
-        final int sampleCount = (int) (sampleRate * durationSeconds);
-        short[] samples = new short[sampleCount];
-
-        // Original synthesized "boing" impact: a descending, rounded arcade tone.
-        for (int i = 0; i < sampleCount; i++) {
-            float t = i / (float) sampleRate;
-            float phase = (float) (2.0 * Math.PI * (560.0 * t - 230.0 * t * t));
-            float envelope = (float) Math.exp(-t * 18.0) * Math.min(1f, t / 0.003f);
-            float fundamental = (float) Math.sin(phase);
-            float harmonic = 0.25f * (float) Math.sin(phase * 2.0 + 0.2);
-            float lowResonance = 0.16f * (float) Math.sin(2.0 * Math.PI * 115.0 * t)
-                    * (float) Math.exp(-t * 13.0);
-            float sample = (0.58f * (fundamental + harmonic) * envelope) + lowResonance;
-            sample = Math.max(-0.95f, Math.min(0.95f, sample));
-            samples[i] = (short) (sample * 32767f);
+        if (bounceSoundPool != null) {
+            return;
         }
 
-        try {
-            AudioAttributes attributes = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build();
-            AudioFormat format = new AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(sampleRate)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build();
-            AudioTrack track = new AudioTrack.Builder()
-                    .setAudioAttributes(attributes)
-                    .setAudioFormat(format)
-                    .setBufferSizeInBytes(samples.length * 2)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build();
-            int written = track.write(samples, 0, samples.length, AudioTrack.WRITE_BLOCKING);
-            if (written == samples.length) {
-                track.setVolume(0.78f);
-                bounceAudioTrack = track;
-                return;
+        AudioAttributes attributes = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+        bounceSoundPool = new SoundPool.Builder()
+                .setMaxStreams(4)
+                .setAudioAttributes(attributes)
+                .build();
+        bounceSoundPool.setOnLoadCompleteListener((pool, sampleId, status) -> {
+            if (sampleId == bounceSoundId && status == 0) {
+                bounceSoundLoaded = true;
             }
-            track.release();
-        } catch (RuntimeException ignored) {
-            if (bounceAudioTrack != null) {
-                bounceAudioTrack.release();
-                bounceAudioTrack = null;
-            }
-        }
-
-        try {
-            fallbackToneGenerator = new ToneGenerator(AudioManager.STREAM_MUSIC, 60);
-        } catch (RuntimeException ignored) {
-            fallbackToneGenerator = null;
-        }
+        });
+        // SoundPool loads the packaged sound asynchronously. Collision handling
+        // only requests playback; it no longer stops/reloads audio on the UI thread.
+        bounceSoundId = bounceSoundPool.load(getContext(), R.raw.dvd_bounce, 1);
     }
 
     private void playBounceSound() {
-        if (!soundEnabled) {
+        SoundPool pool = bounceSoundPool;
+        int soundId = bounceSoundId;
+        if (!soundEnabled || pool == null || !bounceSoundLoaded || soundId == 0) {
             return;
         }
-        if (bounceAudioTrack != null) {
-            try {
-                if (bounceAudioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
-                    bounceAudioTrack.stop();
-                }
-                bounceAudioTrack.reloadStaticData();
-                bounceAudioTrack.play();
-                return;
-            } catch (RuntimeException ignored) {
-                // Use the system tone fallback if static PCM playback is unavailable.
-            }
-        }
-        if (fallbackToneGenerator != null) {
-            fallbackToneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP2, 115);
-        }
+        pool.play(soundId, 0.78f, 0.78f, 1, 0, 1f);
     }
 
     private void releaseBounceSound() {
-        if (bounceAudioTrack != null) {
-            try {
-                if (bounceAudioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
-                    bounceAudioTrack.stop();
-                }
-            } catch (RuntimeException ignored) {
-                // The track may already be stopped by Android.
-            }
-            bounceAudioTrack.release();
-            bounceAudioTrack = null;
-        }
-        if (fallbackToneGenerator != null) {
-            fallbackToneGenerator.release();
-            fallbackToneGenerator = null;
+        bounceSoundLoaded = false;
+        bounceSoundId = 0;
+        if (bounceSoundPool != null) {
+            bounceSoundPool.release();
+            bounceSoundPool = null;
         }
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (bounceAudioTrack == null && fallbackToneGenerator == null) {
+        if (bounceSoundPool == null) {
             initializeBounceSound();
         }
     }
@@ -926,14 +884,22 @@ public final class DvdBounceView extends View {
     }
 
     private void changeLogoColor() {
-        float[] hsv = new float[] {
-                random.nextFloat() * 360f,
-                0.88f,
-                1f
-        };
+        float hue;
+        do {
+            hue = random.nextFloat() * 360f;
+        } while (lastLogoHue >= 0f && hueDistance(hue, lastLogoHue) < 55f);
+
+        lastLogoHue = hue;
+        float[] hsv = new float[] {hue, 0.96f, 1f};
         logoColor = Color.HSVToColor(hsv);
         logo.setTint(logoColor);
         logoTextPaint.setColor(logoColor);
+        invalidate();
+    }
+
+    private static float hueDistance(float first, float second) {
+        float difference = Math.abs(first - second) % 360f;
+        return Math.min(difference, 360f - difference);
     }
 
     private static float clamp(float value, float min, float max) {
