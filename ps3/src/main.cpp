@@ -6,16 +6,8 @@
 #include <algorithm>
 #include "motion.hpp"
 
-#ifdef __CELLOS_LV2__
-#include <sysutil/sysutil.h>
-#include <sys/types.h>
-static volatile bool g_ps3ExitRequested = false;
-static void ps3ExitCallback(u64 status, u64 param, void* userdata) {
-    (void)param;
-    (void)userdata;
-    if (status == SYSUTIL_EXIT_GAME) g_ps3ExitRequested = true;
-}
-#endif
+#include <stdarg.h>
+#include <string.h>
 
 namespace {
 const int SCREEN_W = 1280;
@@ -27,6 +19,7 @@ const float LOGO_W = 264.0f;
 const double FIXED_STEP = 1.0 / 120.0;
 const double MAX_FRAME_DELTA = 1.0 / 30.0;
 const char* const APP_ASSET_DIR = "/dev_hdd0/game/DVDS00001/USRDIR/assets/";
+const char* const APP_LOG_PATH = "/dev_hdd0/game/DVDS00001/USRDIR/dvd-screen.log";
 
 struct Rgb { Uint8 r, g, b; };
 const Rgb COLORS[dvd::COLOR_COUNT] = {
@@ -36,8 +29,34 @@ const Rgb COLORS[dvd::COLOR_COUNT] = {
 
 SDL_Texture* g_videoLogo = NULL;
 SDL_Texture* g_classicLogo = NULL;
-SDL_GameController* g_controller = NULL;
 SDL_Joystick* g_joystick = NULL;
+FILE* g_logFile = NULL;
+
+void logMessage(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+
+    va_list stdoutArgs;
+    va_copy(stdoutArgs, args);
+    std::vfprintf(stdout, format, stdoutArgs);
+    std::fprintf(stdout, "\n");
+    std::fflush(stdout);
+    va_end(stdoutArgs);
+
+    if (g_logFile != NULL) {
+        std::vfprintf(g_logFile, format, args);
+        std::fprintf(g_logFile, "\n");
+        std::fflush(g_logFile);
+    }
+    va_end(args);
+}
+
+void closeLog() {
+    if (g_logFile != NULL) {
+        std::fclose(g_logFile);
+        g_logFile = NULL;
+    }
+}
 
 const Uint8* glyph(char input) {
     const char c = (input >= 'a' && input <= 'z')
@@ -118,15 +137,33 @@ void drawCentered(SDL_Renderer* renderer, const std::string& text,
 }
 
 SDL_Texture* loadLogo(SDL_Renderer* renderer, const char* filename) {
+    const char* prefixes[] = {
+        APP_ASSET_DIR,          // Installed PKG path on a real PS3.
+        "USRDIR/assets/",      // aPS3e folder-format title, current directory = title root.
+        "assets/"              // aPS3e folder-format title, current directory = USRDIR.
+    };
     char path[256];
-    std::snprintf(path, sizeof(path), "%s%s", APP_ASSET_DIR, filename);
-    SDL_Surface* surface = SDL_LoadBMP(path);
-    if (surface == NULL) return NULL;
+    SDL_Surface* surface = NULL;
+    for (unsigned int i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); ++i) {
+        ::snprintf(path, sizeof(path), "%s%s", prefixes[i], filename);
+        surface = SDL_LoadBMP(path);
+        if (surface != NULL) break;
+    }
+    if (surface == NULL) {
+        logMessage("asset: failed to load %s from PKG/folder paths (%s)",
+                   filename, SDL_GetError());
+        return NULL;
+    }
     const Uint32 black = SDL_MapRGB(surface->format, 0, 0, 0);
     SDL_SetColorKey(surface, SDL_TRUE, black);
     SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, surface);
     SDL_FreeSurface(surface);
-    if (texture != NULL) SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+    if (texture != NULL) {
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+        logMessage("asset: loaded %s", path);
+    } else {
+        logMessage("asset: failed to create texture for %s (%s)", path, SDL_GetError());
+    }
     return texture;
 }
 
@@ -225,54 +262,82 @@ void confirmAction(bool& menuOpen, int& skin, int selected) {
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
-#ifdef __CELLOS_LV2__
-    sysUtilRegisterCallback(SYSUTIL_EVENT_SLOT0, ps3ExitCallback, NULL);
-#endif
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0) {
-        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+    g_logFile = std::fopen(APP_LOG_PATH, "w");
+    if (g_logFile == NULL) {
+        g_logFile = std::fopen("dvd-screen.log", "w");
+    }
+    logMessage("DVD Screen PS3 boot");
+    logMessage("stage: SDL video initialization");
+
+    // The PS3 SDL backend already registers SYSUTIL_EVENT_SLOT0 internally.
+    // Do not install a second callback here; it would replace SDL's exit/menu handler.
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        logMessage("fatal: SDL video initialization failed: %s", SDL_GetError());
+        SDL_Quit();
+        closeLog();
         return 1;
     }
-    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
-    SDL_JoystickEventState(SDL_ENABLE);
-    SDL_GameControllerEventState(SDL_ENABLE);
+    logMessage("stage: SDL video initialized");
 
+    bool joystickReady = false;
+    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK) == 0) {
+        joystickReady = true;
+        SDL_JoystickEventState(SDL_ENABLE);
+        logMessage("input: joystick subsystem initialized");
+    } else {
+        logMessage("input: joystick unavailable, continuing without controller: %s",
+                   SDL_GetError());
+    }
+
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+    logMessage("stage: creating fullscreen window");
     SDL_Window* window = SDL_CreateWindow(
         "DVD Screen", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN
     );
     if (window == NULL) {
-        std::fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
+        logMessage("fatal: SDL_CreateWindow failed: %s", SDL_GetError());
         SDL_Quit();
+        closeLog();
         return 1;
     }
+    logMessage("stage: fullscreen window created");
 
     SDL_Renderer* renderer = SDL_CreateRenderer(
         window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC
     );
     if (renderer == NULL) {
+        logMessage("renderer: accelerated renderer unavailable: %s", SDL_GetError());
         renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
     }
     if (renderer == NULL) {
-        std::fprintf(stderr, "SDL_CreateRenderer: %s\n", SDL_GetError());
+        logMessage("fatal: no SDL renderer available: %s", SDL_GetError());
         SDL_DestroyWindow(window);
         SDL_Quit();
+        closeLog();
         return 1;
     }
-    SDL_RenderSetLogicalSize(renderer, SCREEN_W, SCREEN_H);
+    logMessage("stage: renderer created");
+
+    if (SDL_RenderSetLogicalSize(renderer, SCREEN_W, SCREEN_H) != 0) {
+        logMessage("renderer: logical size setup failed: %s", SDL_GetError());
+    }
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
     g_videoLogo = loadLogo(renderer, "dvd_video.bmp");
     g_classicLogo = loadLogo(renderer, "dvd_classic.bmp");
+    if (g_videoLogo == NULL || g_classicLogo == NULL) {
+        logMessage("asset: one or more logos missing; text fallback will be used");
+    }
 
-    if (SDL_NumJoysticks() > 0) {
-        for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-            if (SDL_IsGameController(i)) {
-                g_controller = SDL_GameControllerOpen(i);
-                if (g_controller != NULL) break;
-            }
+    if (joystickReady && SDL_NumJoysticks() > 0) {
+        g_joystick = SDL_JoystickOpen(0);
+        if (g_joystick != NULL) {
+            logMessage("input: PS3 pad opened");
+        } else {
+            logMessage("input: pad open failed, continuing: %s", SDL_GetError());
         }
-        if (g_controller == NULL) g_joystick = SDL_JoystickOpen(0);
     }
 
     std::srand(static_cast<unsigned int>(SDL_GetTicks()));
@@ -293,15 +358,13 @@ int main(int argc, char** argv) {
     double accumulator = 0.0;
     Uint32 nextAxisRepeat = 0;
 
+    logMessage("stage: entering main animation loop");
     while (running) {
-#ifdef __CELLOS_LV2__
-        sysUtilCheckCallback();
-        if (g_ps3ExitRequested) running = false;
-#endif
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT) running = false;
-            if (event.type == SDL_KEYDOWN) {
+            if (event.type == SDL_QUIT) {
+                running = false;
+            } else if (event.type == SDL_KEYDOWN) {
                 switch (event.key.keysym.sym) {
                     case SDLK_RETURN:
                     case SDLK_SPACE:
@@ -317,34 +380,41 @@ int main(int argc, char** argv) {
                     case SDLK_DOWN:
                         if (menuOpen) moveSelection(selected, 1);
                         break;
-                    default: break;
+                    default:
+                        break;
                 }
-            } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
-                switch (event.cbutton.button) {
-                    case SDL_CONTROLLER_BUTTON_A:
+            } else if (event.type == SDL_JOYBUTTONDOWN) {
+                // SDL_PSL1GHT maps Cross=9, Circle=10, Start=4, D-pad Up=3, Down=1.
+                switch (event.jbutton.button) {
+                    case 9:
                         confirmAction(menuOpen, skin, selected);
                         break;
-                    case SDL_CONTROLLER_BUTTON_B:
+                    case 10:
                         menuOpen = false;
                         break;
-                    case SDL_CONTROLLER_BUTTON_START:
+                    case 4:
                         menuOpen = !menuOpen;
                         break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_UP:
+                    case 3:
                         if (menuOpen) moveSelection(selected, -1);
                         break;
-                    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+                    case 1:
                         if (menuOpen) moveSelection(selected, 1);
                         break;
-                    default: break;
+                    default:
+                        break;
                 }
-            } else if (event.type == SDL_JOYBUTTONDOWN && g_controller == NULL) {
-                if (event.jbutton.button == 0) confirmAction(menuOpen, skin, selected);
-                else if (event.jbutton.button == 1) menuOpen = false;
-                else if (event.jbutton.button == 3) menuOpen = !menuOpen;
-            } else if (event.type == SDL_JOYHATMOTION && menuOpen) {
-                if (event.jhat.value & SDL_HAT_UP) moveSelection(selected, -1);
-                else if (event.jhat.value & SDL_HAT_DOWN) moveSelection(selected, 1);
+            }
+        }
+
+        if (g_joystick != NULL && menuOpen && SDL_GetTicks() >= nextAxisRepeat) {
+            const Sint16 axis = SDL_JoystickGetAxis(g_joystick, 1);
+            if (axis < -16000) {
+                moveSelection(selected, -1);
+                nextAxisRepeat = SDL_GetTicks() + 220;
+            } else if (axis > 16000) {
+                moveSelection(selected, 1);
+                nextAxisRepeat = SDL_GetTicks() + 220;
             }
         }
 
@@ -374,28 +444,17 @@ int main(int argc, char** argv) {
         drawVariablesButton(renderer);
         if (menuOpen) drawVariablesPanel(renderer, selected, skin);
         SDL_RenderPresent(renderer);
-
-        if (g_controller != NULL && menuOpen) {
-            const Sint16 axis = SDL_GameControllerGetAxis(g_controller, SDL_CONTROLLER_AXIS_LEFTY);
-            if (SDL_GetTicks() >= nextAxisRepeat) {
-                if (axis < -16000) {
-                    moveSelection(selected, -1);
-                    nextAxisRepeat = SDL_GetTicks() + 220;
-                } else if (axis > 16000) {
-                    moveSelection(selected, 1);
-                    nextAxisRepeat = SDL_GetTicks() + 220;
-                }
-            }
-        }
         SDL_Delay(1);
     }
 
-    if (g_controller != NULL) SDL_GameControllerClose(g_controller);
+    logMessage("stage: shutting down normally");
     if (g_joystick != NULL) SDL_JoystickClose(g_joystick);
     if (g_videoLogo != NULL) SDL_DestroyTexture(g_videoLogo);
     if (g_classicLogo != NULL) SDL_DestroyTexture(g_classicLogo);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
+    logMessage("DVD Screen PS3 shutdown complete");
+    closeLog();
     return 0;
 }
