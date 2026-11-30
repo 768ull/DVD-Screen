@@ -10,7 +10,7 @@ Aplicativo Android nativo que reproduz o protetor de tela clássico do logotipo 
 - Fundo preto; o logotipo DVD quica nas quatro bordas e muda para uma cor viva aleatória ao colidir.
 - Movimento na velocidade clássica aproximada de 125 dp/s, baseada nos 2 pixels por intervalo de 16 ms do simulador original, com passos fixos de 1/120 s; atrasos longos são descartados em vez de virarem saltos ou acelerações. A animação não consome quadros enquanto está bloqueada.
 - Logo vetorial incluído dentro do APK. O app funciona offline.
-- Botão nativo **Variáveis** em uma barra fixa na parte inferior (não flutuante). Abre um seletor nativo Android com três skins: DVD Video, DVD Clássico (sem VIDEO, com disco e furo central) e DVD Video (Alt, com VIDEO separado abaixo do disco). A escolha é salva no aparelho.
+- Botão **Variáveis** desenhado pela própria interface do DVD Screen com Canvas, integrado a uma barra inferior da tela (não flutuante e sem o estilo padrão do Android). Abre um painel de seleção também desenhado pelo aplicativo, com três skins: DVD Video, DVD Clássico (sem VIDEO, com disco e furo central) e DVD Video (Alt, com VIDEO separado abaixo do disco). Não usa o widget Button nem o AlertDialog do sistema. A escolha é salva no aparelho.
 
 ## Referências usadas
 
