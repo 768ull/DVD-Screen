@@ -11,7 +11,7 @@ import java.util.Random;
 
 public final class DvdBounceView extends View {
     private static final float LOGO_ASPECT_RATIO = 263f / 117f;
-    private static final float SPEED_DP_PER_SECOND = 70f;
+    private static final float SPEED_DP_PER_SECOND = 125f;
     private static final double FIXED_STEP_SECONDS = 1.0 / 120.0;
     private static final double MAX_FRAME_DELTA_SECONDS = 1.0 / 30.0;
 
@@ -72,13 +72,17 @@ public final class DvdBounceView extends View {
             logoWidth = logoHeight * LOGO_ASPECT_RATIO;
         }
 
-        // During the startup hold the logo stays in a fixed, centered position.
-        x = Math.max(0f, (width - logoWidth) * 0.5f);
-        y = Math.max(0f, (height - logoHeight) * 0.5f);
+        // Start at a natural random position, as in the classic screensaver.
+        float availableX = Math.max(0f, width - logoWidth);
+        float availableY = Math.max(0f, height - logoHeight);
+        x = availableX == 0f ? 0f : random.nextFloat() * availableX;
+        y = availableY == 0f ? 0f : random.nextFloat() * availableY;
 
+        // Match the original simulator: 2 px per 16 ms (about 125 px/s)
+        // on both axes, rather than the intentionally slowed-down test speed.
         float speed = SPEED_DP_PER_SECOND * density;
         velocityX = speed;
-        velocityY = speed * 0.82f;
+        velocityY = speed;
         previousFrameNanos = 0L;
         frameAccumulator = 0.0;
         initialized = true;
