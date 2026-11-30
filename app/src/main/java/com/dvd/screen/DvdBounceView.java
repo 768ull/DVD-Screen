@@ -65,6 +65,7 @@ public final class DvdBounceView extends View {
     private float velocityY;
     private float logoWidth;
     private float logoHeight;
+    private float animationAreaTop;
     private float animationAreaHeight;
     private long previousFrameNanos;
     private double frameAccumulator;
@@ -136,9 +137,9 @@ public final class DvdBounceView extends View {
 
         if (getWidth() > 0 && getHeight() > 0) {
             updateControlGeometry();
-            updateLogoDimensions(getWidth(), (int) animationAreaHeight);
+            updateLogoDimensions(getWidth(), (int) (animationAreaHeight - animationAreaTop));
             x = clamp(x, 0f, Math.max(0f, getWidth() - logoWidth));
-            y = clamp(y, 0f, Math.max(0f, animationAreaHeight - logoHeight));
+            y = clamp(y, animationAreaTop, Math.max(animationAreaTop, animationAreaHeight - logoHeight));
         }
         invalidate();
     }
@@ -160,12 +161,13 @@ public final class DvdBounceView extends View {
     private void updateControlGeometry() {
         float width = getWidth();
         float height = getHeight();
-        // The DVD animation now uses the whole screen; the Variaveis control
-        // became a floating circle at the top-right corner.
+        // Reserve a small header band for the V control. The DVD logo is kept
+        // below this strip, so it can never pass behind or be covered by the button.
         animationAreaHeight = Math.max(1f, height);
+        animationAreaTop = Math.min(dp(68f), Math.max(dp(52f), height * 0.22f));
 
-        float buttonDiameter = dp(40f);
-        float buttonMargin = dp(14f);
+        float buttonDiameter = dp(38f);
+        float buttonMargin = dp(12f);
         float buttonLeft = width - buttonMargin - buttonDiameter;
         float buttonTop = buttonMargin;
         variablesButtonBounds.set(
@@ -226,12 +228,12 @@ public final class DvdBounceView extends View {
             return;
         }
 
-        updateLogoDimensions(width, height);
+        updateLogoDimensions(width, (int) Math.max(1f, height - animationAreaTop));
 
         float availableX = Math.max(0f, width - logoWidth);
-        float availableY = Math.max(0f, height - logoHeight);
+        float availableY = Math.max(0f, height - animationAreaTop - logoHeight);
         x = availableX == 0f ? 0f : random.nextFloat() * availableX;
-        y = availableY == 0f ? 0f : random.nextFloat() * availableY;
+        y = animationAreaTop + (availableY == 0f ? 0f : random.nextFloat() * availableY);
 
         float speed = SPEED_DP_PER_SECOND * getResources().getDisplayMetrics().density;
         velocityX = speed;
@@ -494,7 +496,7 @@ public final class DvdBounceView extends View {
 
         boolean bounced = false;
         float maxX = Math.max(0f, getWidth() - logoWidth);
-        float maxY = Math.max(0f, animationAreaHeight - logoHeight);
+        float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
 
         if (x <= 0f) {
             x = 0f;
@@ -506,8 +508,8 @@ public final class DvdBounceView extends View {
             bounced = true;
         }
 
-        if (y <= 0f) {
-            y = 0f;
+        if (y <= animationAreaTop) {
+            y = animationAreaTop;
             velocityY = Math.abs(velocityY);
             bounced = true;
         } else if (y >= maxY) {
