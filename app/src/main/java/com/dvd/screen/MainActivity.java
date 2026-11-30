@@ -143,6 +143,9 @@ public final class MainActivity extends Activity {
     private void cancelUnlockCheck() {
         if (unlockCheck != null) {
             mainHandler.removeCallbacks(unlockCheck);
+            if (root != null) {
+                root.removeCallbacks(unlockCheck);
+            }
         }
         unlockCheck = null;
         unlockCheckScheduled = false;
