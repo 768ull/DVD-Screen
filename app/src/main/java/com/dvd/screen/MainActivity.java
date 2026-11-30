@@ -117,10 +117,20 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Fechar", null)
                 .create();
         dialog.setOnShowListener(ignored -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.black);
+            }
+            TextView title = dialog.findViewById(android.R.id.alertTitle);
+            if (title != null) {
+                title.setTextColor(Color.WHITE);
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(DVD_BLUE);
-            dialog.getWindow().setBackgroundDrawableResource(android.R.color.black);
         });
         dialog.show();
+        TextView title = dialog.findViewById(android.R.id.alertTitle);
+        if (title != null) {
+            title.setTextColor(Color.WHITE);
+        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(DVD_BLUE);
     }
 
