@@ -33,13 +33,14 @@ O **PKG** é o instalador homebrew para PS3 com CFW/HEN compatível.
 
 O workflow também monta `dvd_screen_ps3.iso` como **ISO de dados** com o PKG e os arquivos de identificação. Essa ISO serve para arquivar ou transportar o instalador em uma mídia de dados; ela **não é uma ISO de jogo PS3 inicializável** e não deve ser aberta como jogo no aPS3e.
 
-O workflow publica também `dvd_screen_ps3_folder.zip`, uma pasta de título com `PARAM.SFO`, `ICON0.PNG`, `PIC1.PNG`, `USRDIR/EBOOT.BIN` e os arquivos BMP. O aPS3e documenta suporte a jogos em formato de pasta. Para experimentar esse formato:
+O arquivo `dvd_screen_ps3_folder.zip` é a versão indicada para testar no **aPS3e**. Ele contém a pasta `DVDS00001` diretamente na raiz do ZIP e usa um **fake SELF tipo 4 do PSL1GHT** no lugar do executável NPDRM do PKG. Assim, o teste como homebrew em formato de pasta não depende de um RAP NPDRM.
 
-1. Extraia `dvd_screen_ps3_folder.zip`.
-2. Copie a pasta `DVDS00001` para `Android/data/aenu.aps3e/files/aps3e/config/games` usando o gerenciador de arquivos do aPS3e.
-3. Atualize a lista de jogos e tente iniciar **DVD Screen**.
+1. Baixe `dvd_screen_ps3_folder.zip` na página de releases.
+2. Extraia o ZIP. Deve aparecer imediatamente a pasta `DVDS00001`.
+3. Copie somente essa pasta para `Android/data/aenu.aps3e/files/aps3e/config/games`, usando o gerenciador interno do aPS3e.
+4. Atualize a lista de jogos e inicie **DVD Screen**.
 
-O aPS3e ainda pode não executar alguns títulos. A FAQ oficial também menciona casos de PKG que não iniciam por licença RAP ausente ou por incompatibilidade do programa. Consulte [FAQ do aPS3e](https://github.com/aenu1/aps3e/wiki/FAQ-for-aPS3e_EN).
+**Não use a ISO para abrir o aplicativo no aPS3e.** A ISO é apenas um disco de dados que transporta o PKG. O PKG usa NPDRM e pode exigir a licença RAP correspondente no aPS3e; por isso, para esse teste, use a pasta com fake SELF acima. A FAQ do emulador explica os requisitos de licença para PKG e chave para jogos em pasta: https://github.com/aenu1/aps3e/wiki/FAQ-for-aPS3e_EN.
 
 ## Diagnóstico de inicialização
 
