@@ -396,14 +396,25 @@ public final class DvdBounceView extends View {
         float toothInner = dp(10f);
         float toothOuter = dp(14f);
 
+        // Transparent blue glass: the DVD logo remains visible while
+        // moving underneath the settings control.
         uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setColor(BUTTON_COLOR);
+        uiPaint.setColor(Color.argb(42, 22, 139, 255));
         canvas.drawCircle(centerX, centerY, settingsButtonBounds.width() * 0.5f, uiPaint);
 
+        // Keep the original DVD blue outline and add a faint glass highlight.
         uiPaint.setStyle(Paint.Style.STROKE);
         uiPaint.setStrokeWidth(dp(1.2f));
         uiPaint.setColor(DVD_BLUE);
         canvas.drawCircle(centerX, centerY, settingsButtonBounds.width() * 0.5f, uiPaint);
+        uiPaint.setStrokeWidth(dp(0.8f));
+        uiPaint.setColor(Color.argb(85, 185, 225, 255));
+        canvas.drawCircle(
+                centerX,
+                centerY,
+                settingsButtonBounds.width() * 0.5f - dp(2f),
+                uiPaint
+        );
 
         uiPaint.setStrokeWidth(dp(2.6f));
         uiPaint.setStrokeCap(Paint.Cap.ROUND);
@@ -420,8 +431,9 @@ public final class DvdBounceView extends View {
             );
         }
         canvas.drawCircle(centerX, centerY, radius, uiPaint);
+        // The gear's center is glass too; do not paint an opaque spot over the logo.
         uiPaint.setStyle(Paint.Style.FILL);
-        uiPaint.setColor(BUTTON_COLOR);
+        uiPaint.setColor(Color.argb(30, 22, 139, 255));
         canvas.drawCircle(centerX, centerY, dp(3f), uiPaint);
         uiPaint.setStrokeCap(Paint.Cap.BUTT);
     }
