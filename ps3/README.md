@@ -9,41 +9,27 @@ Este diretório contém uma implementação própria para PS3. Não é o APK And
 - A cor do logotipo muda ao colidir com uma borda.
 - Botão visual **VARIAVEIS** desenhado pelo próprio aplicativo.
 - Três aparências: DVD Video, DVD clássico e DVD Video Alt.
-- Controle: **X** abre/aplica, **O** fecha, direcional para cima/baixo troca a opção e **START** abre/fecha o painel.
-- Inicialização do controle é opcional: o vídeo continua mesmo que o emulador não exponha um joystick compatível.
-- Logotipo carregado de BMP interno ao pacote; não depende de navegador, rede ou WebView durante a execução.
-- Arquivo de diagnóstico `dvd-screen.log` com as etapas da inicialização.
+- Controle: **X** abre/aplica, **O** fecha, direcional para cima/baixo troca a opção e **START** abre/fecha o painel. Teclado também funciona para testes em host compatível.
+- Logo carregado de BMP interno ao pacote; não depende de navegador, rede ou WebView durante a execução.
 
 ## Compilação
 
-O workflow `.github/workflows/build-ps3.yml` instala PS3DEV/PSL1GHT, compila o SDL2 para PPU e executa os testes de movimento antes do build.
+O workflow \`.github/workflows/build-ps3.yml\` instala PS3DEV/PSL1GHT, compila o SDL2 para PPU e executa os testes de movimento antes do build.
 
 Localmente, com o ambiente PSL1GHT configurado:
 
-```sh
+\`\`\`sh
 make -C ps3 test audit
 make -C ps3 pkg
-```
+\`\`\`
 
-A compilação gera `ps3/dvd_screen_ps3.pkg`. O pacote contém `PARAM.SFO`, `ICON0.PNG`, `PIC1.PNG`, `USRDIR/EBOOT.BIN` e os logos usados pela animação.
+A compilação gera \`ps3/dvd_screen_ps3.pkg\`. O pacote contém \`PARAM.SFO\`, \`ICON0.PNG\`, \`PIC1.PNG\`, \`USRDIR/EBOOT.BIN\` e os logos usados pela animação.
 
-## PKG, ISO e formato de pasta
+## PKG e ISO
 
 O **PKG** é o instalador homebrew para PS3 com CFW/HEN compatível.
 
-O workflow também monta `dvd_screen_ps3.iso` como **ISO de dados** com o PKG e os arquivos de identificação. Essa ISO serve para arquivar ou transportar o instalador em uma mídia de dados; ela **não é uma ISO de jogo PS3 inicializável** e não deve ser aberta como jogo no aPS3e.
-
-O workflow publica também `dvd_screen_ps3_folder.zip`, uma pasta de título com `PARAM.SFO`, `ICON0.PNG`, `PIC1.PNG`, `USRDIR/EBOOT.BIN` e os arquivos BMP. O aPS3e documenta suporte a jogos em formato de pasta. Para experimentar esse formato:
-
-1. Extraia `dvd_screen_ps3_folder.zip`.
-2. Copie a pasta `DVDS00001` para `Android/data/aenu.aps3e/files/aps3e/config/games` usando o gerenciador de arquivos do aPS3e.
-3. Atualize a lista de jogos e tente iniciar **DVD Screen**.
-
-O aPS3e ainda pode não executar alguns títulos. A FAQ oficial também menciona casos de PKG que não iniciam por licença RAP ausente ou por incompatibilidade do programa. Consulte [FAQ do aPS3e](https://github.com/aenu1/aps3e/wiki/FAQ-for-aPS3e_EN).
-
-## Diagnóstico de inicialização
-
-A versão atual grava as etapas da inicialização no arquivo `dvd-screen.log`. No PS3 instalado por PKG, o caminho é `/dev_hdd0/game/DVDS00001/USRDIR/dvd-screen.log`; no formato de pasta, tenta também gravar `dvd-screen.log` no diretório de execução. Se continuar fechando, esse log permite identificar se parou no vídeo SDL, no renderer ou no carregamento das imagens.
+O workflow também monta \`dvd_screen_ps3.iso\` como **ISO de dados** com o PKG e os arquivos de identificação. Essa ISO serve para arquivar ou transportar o instalador em uma mídia de dados; ela **não é uma ISO de jogo PS3 inicializável** e não inicia o aplicativo diretamente como um Blu-ray de jogo.
 
 ## Assets e créditos
 
@@ -51,4 +37,4 @@ A versão atual grava as etapas da inicialização no arquivo `dvd-screen.log`. 
 - Logotipo DVD sem VIDEO: [Wikimedia Commons — DVD logo.svg](https://commons.wikimedia.org/wiki/File:DVD_logo.svg). A página também traz observação sobre marca registrada.
 - Fundo PIC1: um quadro de [DVD screensaver.webm](https://commons.wikimedia.org/wiki/File:DVD_screensaver.webm), do Wikimedia Commons; a página do arquivo informa CC0 1.0 para a animação, com ressalva de marca para o logotipo.
 
-Os recursos XMB e BMP são gerados pelo script `tools/generate_assets.py` em cada build, para manter os arquivos de origem e os créditos documentados no repositório.
+Os recursos XMB e BMP são gerados pelo script \`tools/generate_assets.py\` em cada build, para manter os arquivos de origem e os créditos documentados no repositório.

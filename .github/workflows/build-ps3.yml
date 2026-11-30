@@ -31,7 +31,7 @@ jobs:
             libgmp-dev libncurses-dev libssl-dev libtool libtool-bin \
             pkg-config texinfo wget zlib1g-dev python3 python3-pil \
             python-is-python3 cmake ninja-build subversion patch clang \
-            xorriso imagemagick librsvg2-bin
+            xorriso imagemagick librsvg2-bin zip
 
       - name: Verify glibc required by the PS3 toolchain
         run: |
@@ -98,8 +98,13 @@ jobs:
           make -C ps3 clean
           make -C ps3 pkg
           test -s ps3/dvd_screen_ps3.pkg
+          test -s ps3/build/pkg/PARAM.SFO
+          test -s ps3/build/pkg/ICON0.PNG
+          test -s ps3/build/pkg/PIC1.PNG
           test -s ps3/build/pkg/USRDIR/EBOOT.BIN
-          file ps3/dvd_screen_ps3.pkg ps3/build/pkg/USRDIR/EBOOT.BIN
+          test -s ps3/build/pkg/USRDIR/assets/dvd_video.bmp
+          test -s ps3/build/pkg/USRDIR/assets/dvd_classic.bmp
+          file ps3/dvd_screen_ps3.pkg ps3/build/pkg/PARAM.SFO ps3/build/pkg/USRDIR/EBOOT.BIN
           sha256sum ps3/dvd_screen_ps3.pkg ps3/build/pkg/USRDIR/EBOOT.BIN
 
       - name: Create data-disc ISO containing the installer
