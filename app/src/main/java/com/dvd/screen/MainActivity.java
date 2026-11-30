@@ -103,7 +103,7 @@ public final class MainActivity extends Activity {
 
         TextView message = new TextView(this);
         message.setText(details);
-        message.setTextColor(Color.WHITE);
+        message.setTextColor(Color.DKGRAY);
         message.setTextSize(16f);
         message.setLineSpacing(dp(3), 1f);
         message.setPadding(dp(22), dp(8), dp(22), dp(8));
@@ -116,21 +116,7 @@ public final class MainActivity extends Activity {
                 .setView(scrollView)
                 .setPositiveButton("Fechar", null)
                 .create();
-        dialog.setOnShowListener(ignored -> {
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setBackgroundDrawableResource(android.R.color.black);
-            }
-            TextView title = dialog.findViewById(android.R.id.alertTitle);
-            if (title != null) {
-                title.setTextColor(Color.WHITE);
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(DVD_BLUE);
-        });
         dialog.show();
-        TextView title = dialog.findViewById(android.R.id.alertTitle);
-        if (title != null) {
-            title.setTextColor(Color.WHITE);
-        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(DVD_BLUE);
     }
 
