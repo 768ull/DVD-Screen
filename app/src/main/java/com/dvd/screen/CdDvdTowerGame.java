@@ -29,7 +29,7 @@ final class CdDvdTowerGame {
     private static final int TYPE_DVD = 1;
     private static final float MAX_ANGLE_RADIANS = 0.22f;
     private static final double FIXED_STEP = 1.0 / 120.0;
-    private static final float GRAVITY_DP = 1850f;
+    private static final float GRAVITY_DP = 4400f;
 
     private final Context context;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -56,6 +56,9 @@ final class CdDvdTowerGame {
     private int score;
     private int bestScore;
     private int placedCount;
+    private int spawnSequence;
+    private int cdLives = 2;
+    private int dvdLives = 2;
     private boolean started;
     private boolean gameOver;
     private Disc movingDisc;
@@ -74,14 +77,19 @@ final class CdDvdTowerGame {
         viewWidth = Math.max(1f, width);
         viewHeight = Math.max(1f, height);
         floorY = viewHeight - dp(48f);
-        platformLeft = dp(18f);
-        platformRight = viewWidth - dp(18f);
+        float platformWidth = Math.min(dp(190f), Math.max(dp(138f), viewWidth * 0.50f));
+        platformWidth = Math.min(platformWidth, Math.max(dp(80f), viewWidth - dp(24f)));
+        platformLeft = (viewWidth - platformWidth) * 0.5f;
+        platformRight = platformLeft + platformWidth;
         cameraOffset = 0f;
         cameraTarget = 0f;
         accumulator = 0f;
         previousFrameNanos = 0L;
         score = 0;
         placedCount = 0;
+        spawnSequence = 0;
+        cdLives = 2;
+        dvdLives = 2;
         gameOver = false;
         discs.clear();
         fallingDisc = null;
@@ -171,10 +179,10 @@ final class CdDvdTowerGame {
     private void step(float dt) {
         if (movingDisc != null && fallingDisc == null) {
             float top = getTowerTop();
-            movingDisc.y = top - dp(58f);
-            horizontalSpeed = dp(150f + Math.min(230f, placedCount * 7f));
-            movingDisc.x += movingDirection * horizontalSpeed * dt;
+            movingDisc.y = top - dp(64f);
+            horizontalSpeed = dp(165f + Math.min(255f, placedCount * 9f));
             float half = movingDisc.width * 0.5f;
+            movingDisc.x += movingDirection * horizontalSpeed * dt;
             if (movingDisc.x < half + dp(12f)) {
                 movingDisc.x = half + dp(12f);
                 movingDirection = 1f;
@@ -183,38 +191,36 @@ final class CdDvdTowerGame {
                 movingDirection = -1f;
             }
         }
-
-        if (discs.isEmpty()) {
-            return;
-        }
-
+        if (discs.isEmpty()) return;
         for (Disc disc : discs) {
             disc.previousY = disc.y;
-            disc.velocityY += dp(GRAVITY_DP) * dt;
+            disc.velocityY = Math.min(dp(1900f), disc.velocityY + dp(GRAVITY_DP) * dt);
             disc.x += disc.velocityX * dt;
             disc.y += disc.velocityY * dt;
             disc.angle += disc.angularVelocity * dt;
-
             if (disc.angle > MAX_ANGLE_RADIANS) {
                 disc.angle = MAX_ANGLE_RADIANS;
-                disc.angularVelocity = -Math.abs(disc.angularVelocity) * 0.12f;
+                disc.angularVelocity = 0f;
             } else if (disc.angle < -MAX_ANGLE_RADIANS) {
                 disc.angle = -MAX_ANGLE_RADIANS;
-                disc.angularVelocity = Math.abs(disc.angularVelocity) * 0.12f;
+                disc.angularVelocity = 0f;
             }
-            disc.angularVelocity *= Math.pow(0.985f, dt * 60f);
-            disc.velocityX *= Math.pow(0.999f, dt * 60f);
+            disc.angularVelocity *= Math.pow(0.72f, dt * 60f);
+            disc.velocityX *= Math.pow(0.998f, dt * 60f);
         }
-
-        // Resolve lower discs first so upper discs can rest on their updated positions.
         discs.sort(Comparator.comparingDouble((Disc item) -> item.y).reversed());
-        for (Disc disc : discs) {
+        for (int i = 0; i < discs.size();) {
+            Disc disc = discs.get(i);
             resolveSupport(disc, dt);
-            checkFallenOut(disc);
-            if (gameOver) {
-                return;
+            if (hasFallenOut(disc)) {
+                discs.remove(i);
+                loseLifeFor(disc);
+                if (gameOver) return;
+            } else {
+                i++;
             }
         }
+        if (!gameOver && movingDisc == null && fallingDisc == null) spawnMovingDisc();
     }
 
     private void resolveSupport(Disc disc, float dt) {
@@ -222,44 +228,35 @@ final class CdDvdTowerGame {
         float halfHeight = extentY(disc);
         float oldBottom = disc.previousY + halfHeight;
         float bottom = disc.y + halfHeight;
-
         float supportTop = Float.POSITIVE_INFINITY;
-        float supportCenter = disc.x;
-        float scoreCenter = (platformLeft + platformRight) * 0.5f;
+        float supportCenter = (platformLeft + platformRight) * 0.5f;
+        float scoreCenter = supportCenter;
         float supportVelocity = 0f;
         float supportMass = 1f;
         Disc supportingDisc = null;
         float overlapLeft = Math.max(disc.x - halfWidth, platformLeft);
         float overlapRight = Math.min(disc.x + halfWidth, platformRight);
-
-        if (overlapRight - overlapLeft > dp(2f)
-                && oldBottom <= floorY + dp(3f)
-                && bottom >= floorY - dp(2f)) {
+        boolean platformCrossing = oldBottom <= floorY + dp(5f) && bottom >= floorY - dp(3f);
+        boolean platformResting = disc.supported && Math.abs(bottom - floorY) <= dp(5f)
+                && disc.velocityY >= -dp(5f);
+        if (overlapRight - overlapLeft > dp(2f) && (platformCrossing || platformResting)) {
             supportTop = floorY;
-            supportCenter = disc.x;
-            scoreCenter = (platformLeft + platformRight) * 0.5f;
+            supportCenter = (platformLeft + platformRight) * 0.5f;
+            scoreCenter = supportCenter;
         }
-
         for (Disc lower : discs) {
-            if (lower == disc || lower.y <= disc.y + dp(2f)) {
-                continue;
-            }
+            if (lower == disc || lower.y <= disc.y + dp(2f)) continue;
             float lowerHalfWidth = extentX(lower);
             float lowerHalfHeight = extentY(lower);
             float left = Math.max(disc.x - halfWidth, lower.x - lowerHalfWidth);
             float right = Math.min(disc.x + halfWidth, lower.x + lowerHalfWidth);
             float overlap = right - left;
-            if (overlap <= dp(2f)) {
-                continue;
-            }
-
+            if (overlap <= dp(2f)) continue;
             float top = lower.y - lowerHalfHeight;
-            boolean crossing = oldBottom <= top + dp(3f)
-                    && bottom >= top - dp(2f);
-            boolean restingContact = Math.abs(bottom - top) <= dp(3f)
-                    && disc.velocityY >= -dp(18f);
-            if ((crossing || restingContact) && top < supportTop
-                    && top >= disc.y - dp(2f)) {
+            boolean crossing = oldBottom <= top + dp(5f) && bottom >= top - dp(3f);
+            boolean resting = disc.supported && Math.abs(bottom - top) <= dp(5f)
+                    && disc.velocityY >= -dp(5f);
+            if ((crossing || resting) && top < supportTop && top >= disc.y - dp(2f)) {
                 supportTop = top;
                 overlapLeft = left;
                 overlapRight = right;
@@ -270,59 +267,44 @@ final class CdDvdTowerGame {
                 supportingDisc = lower;
             }
         }
-
         if (supportTop == Float.POSITIVE_INFINITY) {
             disc.supported = false;
             return;
         }
-
         boolean firstContact = !disc.supported;
-        disc.supported = true;
         float impactSpeed = Math.max(0f, disc.velocityY);
+        disc.supported = true;
         disc.y = supportTop - halfHeight;
-        disc.velocityY = impactSpeed > dp(90f) ? -impactSpeed * 0.045f : 0f;
-        if (Math.abs(disc.velocityY) < dp(12f)) {
-            disc.velocityY = 0f;
-        }
-
+        disc.velocityY = 0f;
         float offset = disc.x - supportCenter;
-        float normalizedOffset = clamp(offset / Math.max(dp(1f), disc.width), -0.8f, 0.8f);
+        float normalizedOffset = clamp(offset / Math.max(dp(1f), disc.width * 0.5f), -1f, 1f);
         float overlap = Math.max(0f, overlapRight - overlapLeft);
         float supportRatio = clamp(overlap / Math.max(dp(1f), disc.width), 0f, 1f);
-
-        // Off-center weight creates angular impulse; partial support also makes the
-        // disc creep toward the edge instead of behaving like a glued rectangle.
-        if (firstContact || impactSpeed > dp(70f)) {
-            disc.angularVelocity += normalizedOffset * (impactSpeed + dp(30f)) * 0.012f;
+        if (firstContact) {
+            disc.angularVelocity += normalizedOffset * Math.min(impactSpeed, dp(900f)) * 0.0028f;
+            if (supportingDisc != null && impactSpeed > dp(80f)) {
+                supportingDisc.velocityX += normalizedOffset * impactSpeed
+                        * (disc.mass / Math.max(0.5f, supportMass)) * 0.006f;
+                supportingDisc.angularVelocity += normalizedOffset * impactSpeed * 0.0007f;
+            }
         }
-        if (supportRatio < 0.92f) {
-            float unstable = (0.92f - supportRatio) / 0.92f;
-            disc.velocityX += Math.signum(offset) * dp(GRAVITY_DP) * dt
-                    * unstable * 0.035f;
-            disc.angularVelocity += Math.signum(offset) * unstable * dt * 0.24f;
+        if (supportRatio < 0.88f) {
+            float unstable = (0.88f - supportRatio) / 0.88f;
+            disc.velocityX += Math.signum(offset) * dp(GRAVITY_DP) * dt * unstable * 0.025f;
+            disc.angularVelocity += Math.signum(offset) * unstable * dt * 0.70f;
         }
-
-        float friction = supportingDisc == null ? 0.78f : 0.68f;
-        disc.velocityX += (supportVelocity - disc.velocityX)
-                * clamp(friction * dt * 18f, 0f, 1f);
-        disc.velocityX *= Math.pow(0.985f, dt * 60f);
-
-        if (supportingDisc != null && impactSpeed > dp(20f)) {
-            supportingDisc.velocityX += normalizedOffset * impactSpeed
-                    * (disc.mass / Math.max(0.5f, supportMass)) * 0.018f;
-            supportingDisc.angularVelocity += normalizedOffset * impactSpeed
-                    * 0.0025f;
-        }
-
+        disc.velocityX += (float) Math.sin(disc.angle) * dp(GRAVITY_DP) * dt * 0.18f;
+        float relativeVelocity = disc.velocityX - supportVelocity;
+        relativeVelocity *= Math.pow(0.72f, dt * 60f);
+        if (Math.abs(relativeVelocity) < dp(3f)) relativeVelocity = 0f;
+        disc.velocityX = supportVelocity + relativeVelocity;
         if (!disc.landed) {
             disc.landed = true;
             if (disc == fallingDisc) {
                 recordSuccessfulStack(disc, scoreCenter);
                 fallingDisc = null;
-                if (!gameOver) {
-                    spawnMovingDisc();
-                }
-                playTone(ToneGenerator.TONE_PROP_ACK, 85);
+                if (!gameOver) spawnMovingDisc();
+                playTone(ToneGenerator.TONE_PROP_ACK, 80);
             }
         }
     }
@@ -342,46 +324,47 @@ final class CdDvdTowerGame {
         }
     }
 
-    private void checkFallenOut(Disc disc) {
+    private boolean hasFallenOut(Disc disc) {
         float halfWidth = extentX(disc);
         float halfHeight = extentY(disc);
-        if (disc.x + halfWidth < platformLeft - dp(24f)
-                || disc.x - halfWidth > platformRight + dp(24f)
-                || disc.y - halfHeight > floorY + dp(115f)) {
-            finishGame();
+        return disc.x + halfWidth < -dp(24f)
+                || disc.x - halfWidth > viewWidth + dp(24f)
+                || disc.y - halfHeight > floorY + dp(48f);
+    }
+
+    private void loseLifeFor(Disc disc) {
+        if (disc == fallingDisc) fallingDisc = null;
+        if (disc.type == TYPE_CD) {
+            cdLives = Math.max(0, cdLives - 1);
+        } else {
+            dvdLives = Math.max(0, dvdLives - 1);
         }
+        playTone(ToneGenerator.TONE_PROP_NACK, 155);
+        if (cdLives + dvdLives == 0) finishGame();
     }
 
     private void finishGame() {
-        if (gameOver) {
-            return;
-        }
+        if (gameOver) return;
         gameOver = true;
         movingDisc = null;
         fallingDisc = null;
-        if (score > bestScore) {
-            bestScore = score;
-        }
-        context.getSharedPreferences(
-                "dvd_screen_settings", Context.MODE_PRIVATE).edit()
-                .putInt("cd_dvd_tower_best", bestScore)
-                .apply();
+        if (score > bestScore) bestScore = score;
+        context.getSharedPreferences("dvd_screen_settings", Context.MODE_PRIVATE).edit()
+                .putInt("cd_dvd_tower_best", bestScore).apply();
         playTone(ToneGenerator.TONE_PROP_NACK, 260);
     }
 
     private void spawnMovingDisc() {
-        if (gameOver) {
-            return;
-        }
-        int type = (placedCount % 2 == 0) ? TYPE_CD : TYPE_DVD;
-        float width = Math.min(dp(124f), viewWidth * 0.30f);
-        width = Math.max(dp(76f), width);
+        if (gameOver) return;
+        int sequence = spawnSequence++;
+        int type = (sequence % 2 == 0) ? TYPE_CD : TYPE_DVD;
+        float width = Math.max(dp(76f), Math.min(dp(124f), viewWidth * 0.30f));
         float thickness = dp(type == TYPE_CD ? 9f : 10f);
         float half = width * 0.5f;
-        movingDirection = (placedCount % 2 == 0) ? 1f : -1f;
+        movingDirection = (sequence % 2 == 0) ? 1f : -1f;
         float startX = movingDirection > 0f
                 ? half + dp(12f) : viewWidth - half - dp(12f);
-        movingDisc = new Disc(type, startX, getTowerTop() - dp(58f),
+        movingDisc = new Disc(type, startX, getTowerTop() - dp(64f),
                 width, thickness, type == TYPE_CD ? 0.88f : 1.0f);
     }
 
@@ -392,8 +375,9 @@ final class CdDvdTowerGame {
         fallingDisc = movingDisc;
         movingDisc = null;
         fallingDisc.velocityX = 0f;
-        fallingDisc.velocityY = dp(12f);
+        fallingDisc.velocityY = dp(24f);
         fallingDisc.landed = false;
+        fallingDisc.supported = false;
         discs.add(fallingDisc);
     }
 
@@ -543,10 +527,9 @@ final class CdDvdTowerGame {
 
     private void drawHud(Canvas canvas) {
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Color.argb(185, 8, 15, 25));
+        paint.setColor(Color.argb(190, 8, 15, 25));
         canvas.drawRoundRect(dp(8f), dp(8f), viewWidth - dp(8f),
                 dp(52f), dp(10f), dp(10f), paint);
-
         backBounds.set(dp(14f), dp(15f), dp(72f), dp(45f));
         paint.setColor(Color.rgb(26, 43, 61));
         canvas.drawRoundRect(backBounds, dp(7f), dp(7f), paint);
@@ -554,72 +537,78 @@ final class CdDvdTowerGame {
         textPaint.setTextSize(dp(9f));
         textPaint.setColor(Color.rgb(225, 236, 248));
         canvas.drawText("‹ MENU", backBounds.centerX(), backBounds.centerY() + dp(3f), textPaint);
-
         textPaint.setTextAlign(Paint.Align.LEFT);
         textPaint.setTextSize(dp(10f));
         textPaint.setColor(Color.WHITE);
         canvas.drawText("TORRE DE DISCOS", dp(84f), dp(25f), textPaint);
         textPaint.setTextSize(dp(8f));
         textPaint.setColor(Color.rgb(179, 198, 218));
-        canvas.drawText("Pontos: " + score + "   Recorde: " + bestScore,
-                dp(84f), dp(40f), textPaint);
-
-        dropBounds.set(viewWidth * 0.5f - dp(96f), viewHeight - dp(37f),
-                viewWidth * 0.5f + dp(96f), viewHeight - dp(10f));
+        canvas.drawText("Pontos: " + score + "   Recorde: " + bestScore, dp(84f), dp(40f), textPaint);
+        textPaint.setTextAlign(Paint.Align.RIGHT);
+        textPaint.setTextSize(dp(12f));
+        textPaint.setColor(Color.WHITE);
+        canvas.drawText(buildLifeSymbols(), viewWidth - dp(14f), dp(28f), textPaint);
+        textPaint.setTextSize(dp(7f));
+        textPaint.setColor(Color.rgb(170, 192, 216));
+        canvas.drawText("DVD       CD", viewWidth - dp(14f), dp(42f), textPaint);
+        dropBounds.set(viewWidth * 0.5f - dp(112f), viewHeight - dp(37f),
+                viewWidth * 0.5f + dp(112f), viewHeight - dp(10f));
         if (!gameOver) {
             paint.setColor(Color.argb(172, 8, 15, 25));
             canvas.drawRoundRect(dropBounds, dp(9f), dp(9f), paint);
             textPaint.setTextAlign(Paint.Align.CENTER);
             textPaint.setTextSize(dp(9f));
             textPaint.setColor(Color.rgb(226, 237, 249));
-            String prompt = fallingDisc == null ? "TOQUE PARA SOLTAR  •  ESPAÇO"
-                    : "AGUARDE O DISCO ENCAIXAR";
-            canvas.drawText(prompt, dropBounds.centerX(),
-                    dropBounds.centerY() + dp(3f), textPaint);
+            String prompt = fallingDisc == null
+                    ? "TOQUE PARA SOLTAR  •  ESPAÇO" : "AGUARDE O DISCO ENCAIXAR";
+            canvas.drawText(prompt, dropBounds.centerX(), dropBounds.centerY() + dp(3f), textPaint);
         }
-
         textPaint.setTextAlign(Paint.Align.RIGHT);
         textPaint.setTextSize(dp(8f));
         textPaint.setColor(Color.argb(170, 210, 225, 240));
-        canvas.drawText("Altura: " + placedCount,
-                viewWidth - dp(16f), dp(82f), textPaint);
+        canvas.drawText("Altura: " + placedCount, viewWidth - dp(16f), dp(82f), textPaint);
+    }
+
+    private String buildLifeSymbols() {
+        StringBuilder symbols = new StringBuilder();
+        for (int i = 0; i < dvdLives; i++) symbols.append("📀");
+        if (dvdLives > 0 && cdLives > 0) symbols.append("  ");
+        for (int i = 0; i < cdLives; i++) symbols.append("💿");
+        return symbols.toString();
     }
 
     private void drawGameOver(Canvas canvas) {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.argb(155, 0, 0, 0));
         canvas.drawRect(0f, 0f, viewWidth, viewHeight, paint);
-
         float cardWidth = Math.min(viewWidth - dp(32f), dp(330f));
-        float cardHeight = dp(166f);
+        float cardHeight = dp(176f);
         float left = (viewWidth - cardWidth) * 0.5f;
         float top = (viewHeight - cardHeight) * 0.5f;
         RectF card = new RectF(left, top, left + cardWidth, top + cardHeight);
-
         paint.setColor(Color.rgb(14, 24, 37));
         canvas.drawRoundRect(card, dp(14f), dp(14f), paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(1.2f));
         paint.setColor(Color.rgb(61, 113, 158));
         canvas.drawRoundRect(card, dp(14f), dp(14f), paint);
-
         textPaint.setTextAlign(Paint.Align.CENTER);
         textPaint.setTypeface(android.graphics.Typeface.create(
                 "sans-serif-medium", android.graphics.Typeface.NORMAL));
-        textPaint.setTextSize(dp(17f));
+        textPaint.setTextSize(dp(16f));
         textPaint.setColor(Color.WHITE);
-        canvas.drawText("A TORRE DESABOU", card.centerX(), top + dp(34f), textPaint);
-
+        canvas.drawText("AS QUATRO VIDAS ACABARAM", card.centerX(), top + dp(32f), textPaint);
         textPaint.setTextSize(dp(11f));
         textPaint.setColor(Color.rgb(215, 227, 241));
-        canvas.drawText("Pontuação: " + score, card.centerX(), top + dp(62f), textPaint);
+        canvas.drawText("Pontuação final: " + score, card.centerX(), top + dp(60f), textPaint);
         textPaint.setTextSize(dp(10f));
         textPaint.setColor(Color.rgb(165, 189, 214));
-        canvas.drawText("Recorde local: " + bestScore,
-                card.centerX(), top + dp(82f), textPaint);
-
-        restartBounds.set(card.centerX() - dp(88f), top + dp(103f),
-                card.centerX() + dp(88f), top + dp(142f));
+        canvas.drawText("Recorde local: " + bestScore, card.centerX(), top + dp(80f), textPaint);
+        textPaint.setTextSize(dp(13f));
+        textPaint.setColor(Color.WHITE);
+        canvas.drawText("📀 0   💿 0", card.centerX(), top + dp(103f), textPaint);
+        restartBounds.set(card.centerX() - dp(88f), top + dp(123f),
+                card.centerX() + dp(88f), top + dp(160f));
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.rgb(28, 111, 181));
         canvas.drawRoundRect(restartBounds, dp(9f), dp(9f), paint);
