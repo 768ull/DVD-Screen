@@ -1419,7 +1419,7 @@ public final class DvdBounceView extends View {
 
         if (collided) {
             changeLogoColor();
-            increaseScore();
+            // Interactive collisions belong only to the interactive counter.
             increaseInteractiveScore();
             playBounceSound();
         }
