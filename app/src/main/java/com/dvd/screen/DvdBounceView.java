@@ -889,6 +889,19 @@ public final class DvdBounceView extends View {
         super.onDraw(canvas);
         canvas.drawColor(Color.BLACK);
 
+        // The tower minigame owns the entire surface while it is active.
+        // Do not draw or advance the main DVD screensaver underneath it.
+        if (miniGamePanelOpen && miniGameScreen == MINI_GAME_SCREEN_STACKING) {
+            previousFrameNanos = 0L;
+            frameAccumulator = 0.0;
+            stackingGame.draw(canvas, getWidth(), getHeight(),
+                    getResources().getDisplayMetrics().density);
+            if (!stackingGame.isGameOver()) {
+                postInvalidateOnAnimation();
+            }
+            return;
+        }
+
         if (!initialized) {
             initializePosition(getWidth(), (int) animationAreaHeight);
         }
@@ -911,13 +924,7 @@ public final class DvdBounceView extends View {
 
         drawMiniGameButton(canvas);
         drawSettingsButton(canvas);
-        if (miniGamePanelOpen && miniGameScreen == MINI_GAME_SCREEN_STACKING) {
-            stackingGame.draw(canvas, getWidth(), getHeight(),
-                    getResources().getDisplayMetrics().density);
-            if (!stackingGame.isGameOver()) {
-                postInvalidateOnAnimation();
-            }
-        } else if (miniGamePanelOpen) {
+        if (miniGamePanelOpen) {
             drawMiniGamePanel(canvas);
         } else if (settingsPanelOpen) {
             drawSettingsPanel(canvas);

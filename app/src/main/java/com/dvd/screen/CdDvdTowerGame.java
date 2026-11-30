@@ -193,6 +193,15 @@ final class CdDvdTowerGame {
         }
         if (discs.isEmpty()) return;
         for (Disc disc : discs) {
+            // Once a medium has landed, it becomes a fixed support surface.
+            // Settled media no longer receive gravity, drift, or angular jitter.
+            if (disc.landed && disc.supported) {
+                disc.previousY = disc.y;
+                disc.velocityX = 0f;
+                disc.velocityY = 0f;
+                disc.angularVelocity = 0f;
+                continue;
+            }
             disc.previousY = disc.y;
             disc.velocityY = Math.min(dp(1900f), disc.velocityY + dp(GRAVITY_DP) * dt);
             disc.x += disc.velocityX * dt;
@@ -231,81 +240,92 @@ final class CdDvdTowerGame {
         float supportTop = Float.POSITIVE_INFINITY;
         float supportCenter = (platformLeft + platformRight) * 0.5f;
         float scoreCenter = supportCenter;
-        float supportVelocity = 0f;
-        float supportMass = 1f;
-        Disc supportingDisc = null;
         float overlapLeft = Math.max(disc.x - halfWidth, platformLeft);
         float overlapRight = Math.min(disc.x + halfWidth, platformRight);
-        boolean platformCrossing = oldBottom <= floorY + dp(5f) && bottom >= floorY - dp(3f);
-        boolean platformResting = disc.supported && Math.abs(bottom - floorY) <= dp(5f)
-                && disc.velocityY >= -dp(5f);
-        if (overlapRight - overlapLeft > dp(2f) && (platformCrossing || platformResting)) {
+
+        // Swept contact: detect the whole segment travelled this frame. This
+        // prevents a fast disc from passing through a thin platform or stack.
+        boolean platformCrossing = disc.velocityY >= 0f
+                && oldBottom <= floorY + dp(1f) && bottom >= floorY;
+        boolean platformResting = disc.supported
+                && Math.abs(bottom - floorY) <= dp(5f);
+        if (overlapRight - overlapLeft > dp(2f)
+                && (platformCrossing || platformResting)) {
             supportTop = floorY;
             supportCenter = (platformLeft + platformRight) * 0.5f;
             scoreCenter = supportCenter;
         }
+
         for (Disc lower : discs) {
-            if (lower == disc || lower.y <= disc.y + dp(2f)) continue;
+            if (lower == disc || lower.y <= disc.y + dp(2f)) {
+                continue;
+            }
             float lowerHalfWidth = extentX(lower);
             float lowerHalfHeight = extentY(lower);
             float left = Math.max(disc.x - halfWidth, lower.x - lowerHalfWidth);
             float right = Math.min(disc.x + halfWidth, lower.x + lowerHalfWidth);
-            float overlap = right - left;
-            if (overlap <= dp(2f)) continue;
+            if (right - left <= dp(2f)) {
+                continue;
+            }
+
             float top = lower.y - lowerHalfHeight;
-            boolean crossing = oldBottom <= top + dp(5f) && bottom >= top - dp(3f);
-            boolean resting = disc.supported && Math.abs(bottom - top) <= dp(5f)
-                    && disc.velocityY >= -dp(5f);
-            if ((crossing || resting) && top < supportTop && top >= disc.y - dp(2f)) {
+            boolean crossing = disc.velocityY >= 0f
+                    && oldBottom <= top + dp(1f) && bottom >= top;
+            boolean resting = disc.supported && Math.abs(bottom - top) <= dp(5f);
+            if ((crossing || resting) && top < supportTop
+                    && top >= disc.y - dp(2f)) {
                 supportTop = top;
                 overlapLeft = left;
                 overlapRight = right;
                 supportCenter = lower.x;
                 scoreCenter = lower.x;
-                supportVelocity = lower.velocityX;
-                supportMass = lower.mass;
-                supportingDisc = lower;
             }
         }
+
         if (supportTop == Float.POSITIVE_INFINITY) {
             disc.supported = false;
             return;
         }
-        boolean firstContact = !disc.supported;
-        float impactSpeed = Math.max(0f, disc.velocityY);
-        disc.supported = true;
-        disc.y = supportTop - halfHeight;
-        disc.velocityY = 0f;
-        float offset = disc.x - supportCenter;
-        float normalizedOffset = clamp(offset / Math.max(dp(1f), disc.width * 0.5f), -1f, 1f);
+
         float overlap = Math.max(0f, overlapRight - overlapLeft);
         float supportRatio = clamp(overlap / Math.max(dp(1f), disc.width), 0f, 1f);
-        if (firstContact) {
-            disc.angularVelocity += normalizedOffset * Math.min(impactSpeed, dp(900f)) * 0.0028f;
-            if (supportingDisc != null && impactSpeed > dp(80f)) {
-                supportingDisc.velocityX += normalizedOffset * impactSpeed
-                        * (disc.mass / Math.max(0.5f, supportMass)) * 0.006f;
-                supportingDisc.angularVelocity += normalizedOffset * impactSpeed * 0.0007f;
-            }
+        // A tiny edge contact is not a valid stack: let that disc keep falling.
+        if (supportRatio < 0.52f) {
+            disc.supported = false;
+            return;
         }
-        if (supportRatio < 0.88f) {
-            float unstable = (0.88f - supportRatio) / 0.88f;
-            disc.velocityX += Math.signum(offset) * dp(GRAVITY_DP) * dt * unstable * 0.025f;
-            disc.angularVelocity += Math.signum(offset) * unstable * dt * 0.70f;
-        }
-        disc.velocityX += (float) Math.sin(disc.angle) * dp(GRAVITY_DP) * dt * 0.18f;
-        float relativeVelocity = disc.velocityX - supportVelocity;
-        relativeVelocity *= Math.pow(0.72f, dt * 60f);
-        if (Math.abs(relativeVelocity) < dp(3f)) relativeVelocity = 0f;
-        disc.velocityX = supportVelocity + relativeVelocity;
+
+        boolean firstContact = !disc.supported;
+        float originalOffset = disc.x - supportCenter;
+
+        // Count the placement before the small visual alignment correction so
+        // the score still reflects how accurately the player released it.
         if (!disc.landed) {
             disc.landed = true;
             if (disc == fallingDisc) {
                 recordSuccessfulStack(disc, scoreCenter);
-                fallingDisc = null;
-                if (!gameOver) spawnMovingDisc();
-                playTone(ToneGenerator.TONE_PROP_ACK, 80);
             }
+        }
+
+        // A nearly centered placement is seated flush. Crucially, the impact
+        // is absorbed by the new disc; it never pushes or twists lower media.
+        if (firstContact && Math.abs(originalOffset) <= disc.width * 0.16f) {
+            disc.x = supportCenter;
+            disc.angle = 0f;
+        }
+
+        disc.supported = true;
+        disc.y = supportTop - extentY(disc);
+        disc.velocityX = 0f;
+        disc.velocityY = 0f;
+        disc.angularVelocity = 0f;
+
+        if (disc == fallingDisc) {
+            fallingDisc = null;
+            if (!gameOver) {
+                spawnMovingDisc();
+            }
+            playTone(ToneGenerator.TONE_PROP_ACK, 80);
         }
     }
 
