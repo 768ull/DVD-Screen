@@ -24,14 +24,47 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install host build and asset tools
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            autoconf automake bison build-essential flex git libelf-dev \
-            libgmp-dev libncurses-dev libssl-dev libtool libtool-bin \
-            pkg-config texinfo wget zlib1g-dev python3 python3-pil \
-            python-is-python3 cmake ninja-build subversion patch clang \
+          set -euo pipefail
+
+          # GitHub-hosted runners can occasionally lose a connection while
+          # downloading a package. Retry apt itself and the install transaction.
+          APT_OPTIONS=(
+            -o Acquire::Retries=5
+            -o Acquire::http::Timeout=30
+            -o Acquire::https::Timeout=30
+          )
+
+          sudo apt-get "${APT_OPTIONS[@]}" update
+
+          PACKAGES=(
+            autoconf automake bison build-essential flex git libelf-dev
+            libgmp-dev libncurses-dev libssl-dev libtool libtool-bin
+            pkg-config texinfo wget zlib1g-dev python3 python3-pil
+            python-is-python3 cmake ninja-build subversion patch clang
             xorriso imagemagick librsvg2-bin zip
+          )
+
+          installed=false
+          for attempt in 1 2 3 4; do
+            echo "Installing host dependencies (attempt ${attempt}/4)..."
+            if sudo apt-get "${APT_OPTIONS[@]}" install -y --no-install-recommends "${PACKAGES[@]}"; then
+              installed=true
+              break
+            fi
+
+            if [[ "${attempt}" -lt 4 ]]; then
+              echo "apt download/install failed; refreshing indexes and retrying..."
+              sleep $((attempt * 10))
+              sudo apt-get "${APT_OPTIONS[@]}" update || true
+            fi
+          done
+
+          if [[ "${installed}" != true ]]; then
+            echo "::error::Could not install host dependencies after four attempts."
+            exit 1
+          fi
 
       - name: Verify glibc required by the PS3 toolchain
         run: |
