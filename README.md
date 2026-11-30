@@ -41,7 +41,7 @@ Configure estes segredos em Settings → Secrets and variables → Actions:
 
 Nunca envie o keystore nem suas senhas ao repositório público. Guarde uma cópia offline e use sempre a mesma chave nas próximas versões. O workflow ativa V1, V2, V3 e V4; V4 é entregue separadamente como DVD-Screen-release.apk.idsig.
 
-Consulte docs/SIGNING.md para instruções de configuração e limitações de atualização.
+Para criar a chave de atualização sem usar um computador, execute o workflow Create update signing key em Actions e siga as instruções do artefato gerado. Consulte docs/SIGNING.md para instruções de configuração e limitações de atualização.
 
 ## Arquivo .scr enviado para análise
 

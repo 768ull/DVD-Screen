@@ -1,0 +1,99 @@
+name: Create update signing key
+
+on:
+  workflow_dispatch:
+    inputs:
+      keystore_password:
+        description: "Senha do keystore (mínimo 8 caracteres; guarde-a fora do GitHub)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  create-key:
+    name: Generate DVD Screen update key
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Generate keystore and Base64 export
+        env:
+          KS_PASS: ${{ inputs.keystore_password }}
+        run: |
+          set -euo pipefail
+          if [ "${#KS_PASS}" -lt 8 ]; then
+            echo "::error::A senha precisa ter pelo menos 8 caracteres."
+            exit 1
+          fi
+          keytool -genkeypair -v \
+            -keystore dvd-screen-release.jks \
+            -alias dvd-screen \
+            -keyalg RSA -keysize 4096 -validity 10950 \
+            -storepass "$KS_PASS" -keypass "$KS_PASS" \
+            -dname "CN=DVD Screen, OU=Homebrew, O=DVD Screen, L=Sao Paulo, ST=SP, C=BR"
+          keytool -list -v -keystore dvd-screen-release.jks -storepass "$KS_PASS"
+          base64 -w 0 dvd-screen-release.jks > dvd-screen-release.jks.base64
+          test -s dvd-screen-release.jks
+          test -s dvd-screen-release.jks.base64
+
+      - name: Package key material for download
+        env:
+          KS_PASS: ${{ inputs.keystore_password }}
+        run: |
+          set -euo pipefail
+          cat > INSTRUCOES.txt <<'EOF'
+          DVD Screen - chave de atualizacao (assinatura V1/V2/V3/V4)
+
+          Este pacote protegido por senha contem:
+          - dvd-screen-release.jks         (o keystore; a identidade de atualizacao do app)
+          - dvd-screen-release.jks.base64  (o mesmo keystore codificado em Base64)
+          - INSTRUCOES.txt                 (este arquivo)
+
+          A senha do pacote e a mesma senha digitada ao executar o workflow.
+
+          Passo a passo (pode ser feito pelo navegador do celular):
+
+          1. Guarde uma copia offline do pacote e da senha. Se a chave for
+             perdida, nenhuma atualizacao futura instala por cima das
+             versoes assinadas por ela.
+          2. Abra dvd-screen-release.jks.base64 em um editor de texto,
+             selecione todo o conteudo e copie (uma unica linha longa).
+          3. No GitHub, abra este repositorio:
+             Settings > Secrets and variables > Actions > New repository secret
+             e cadastre os quatro segredos:
+               ANDROID_KEYSTORE_BASE64   -> o conteudo copiado no passo 2
+               ANDROID_KEYSTORE_PASSWORD -> a senha escolhida
+               ANDROID_KEY_ALIAS         -> dvd-screen
+               ANDROID_KEY_PASSWORD      -> a mesma senha escolhida
+          4. Reexecute o workflow "Build Android APK". Ele produz o artefato
+             DVD-Screen-release-* e publica a release "android-latest" com o
+             APK assinado em V1, V2, V3 e V4.
+          5. IMPORTANTE: depois de conferir que a release foi publicada,
+             apague este artefato da execucao (e o pacote baixado) para que
+             o keystore nao permaneca disponivel no GitHub.
+          6. O APK de depuracao (DVD-Screen-debug) que ja estava instalado
+             foi assinado por uma chave efemera do runner e nao aceita
+             atualizacao por nenhuma chave nova. Desinstale-o uma unica vez
+             antes de instalar o APK de lancamento.
+          EOF
+          zip -P "$KS_PASS" dvd-screen-signing-key.zip \
+            dvd-screen-release.jks dvd-screen-release.jks.base64 INSTRUCOES.txt
+          test -s dvd-screen-signing-key.zip
+
+      - name: Upload protected key package
+        uses: actions/upload-artifact@v4
+        with:
+          name: DVD-Screen-signing-key-${{ github.run_number }}
+          path: dvd-screen-signing-key.zip
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Security reminder
+        run: |
+          echo "::notice::O pacote com a chave fica disponivel por 1 dia e protegido pela senha digitada. Salve uma copia offline, cadastre os quatro segredos ANDROID_* e apague o artefato em seguida."

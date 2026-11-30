@@ -8,6 +8,8 @@ Se você já tem um APK antigo do mesmo aplicativo instalado, não desinstale an
 
 Como o repositório DVD-Screen estava praticamente vazio e não continha um keystore, a configuração deste projeto começa sem uma identidade de assinatura anterior.
 
+O APK de depuração distribuído nos artefatos é assinado por uma chave efêmera do runner, que deixa de existir no fim da execução. Nenhuma chave nova instala por cima dele: desinstale o aplicativo de depuração uma única vez antes de instalar o APK de lançamento.
+
 ## Segredos do GitHub Actions
 
 Guarde o keystore fora do repositório e adicione estes quatro segredos em Settings → Secrets and variables → Actions:
@@ -32,6 +34,16 @@ PowerShell:
     [Convert]::ToBase64String([IO.File]::ReadAllBytes(".\dvd-screen-release.jks"))
 
 Não cole o keystore, a senha ou o Base64 em issues, commits, README ou mensagens públicas.
+
+## Criar a chave de atualização pelo GitHub (sem computador)
+
+O workflow `Create update signing key` gera a chave sem precisar de um computador:
+
+1. Abra Actions → Create update signing key → Run workflow.
+2. Digite uma senha forte (mínimo 8 caracteres) e execute. A mesma senha protege o keystore e o pacote baixado; escolha uma senha exclusiva deste projeto.
+3. Baixe o artefato `DVD-Screen-signing-key-*`, que expira em 1 dia. Ele contém o keystore `.jks`, o keystore em Base64 e as instruções.
+4. Siga as instruções do pacote: copie o Base64, cadastre os quatro segredos ANDROID_* e reexecute o Build Android APK.
+5. Depois de conferir que a release `android-latest` foi publicada com o APK assinado, apague o artefato da execução da chave para que ela não permaneça disponível no GitHub.
 
 ## Esquemas de assinatura
 
