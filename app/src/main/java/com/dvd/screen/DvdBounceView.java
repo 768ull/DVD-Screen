@@ -591,17 +591,18 @@ public final class DvdBounceView extends View {
     }
 
     private void updateMiniGameGeometry(float width, float height) {
-        float inset = Math.min(dp(10f), Math.max(dp(2f), Math.min(width, height) * 0.04f));
+        float inset = Math.min(dp(8f),
+                Math.max(dp(2f), Math.min(width, height) * 0.025f));
         miniGamePanelBounds.set(inset, inset,
                 Math.max(inset + dp(1f), width - inset),
                 Math.max(inset + dp(1f), height - inset));
 
         float availableBoard = Math.min(
-                miniGamePanelBounds.height() - dp(26f),
-                miniGamePanelBounds.width() * 0.43f
+                miniGamePanelBounds.height() - dp(16f),
+                miniGamePanelBounds.width() * 0.40f
         );
-        float boardSize = Math.max(dp(66f), Math.min(dp(174f), availableBoard));
-        float boardLeft = miniGamePanelBounds.left + dp(14f);
+        float boardSize = Math.max(dp(60f), Math.min(dp(174f), availableBoard));
+        float boardLeft = miniGamePanelBounds.left + dp(12f);
         float boardTop = miniGamePanelBounds.centerY() - boardSize * 0.5f;
         miniGameGridBounds.set(boardLeft, boardTop,
                 boardLeft + boardSize, boardTop + boardSize);
@@ -616,38 +617,30 @@ public final class DvdBounceView extends View {
             miniGameCellBounds[i].set(left, top, left + cellSize, top + cellSize);
         }
 
-        float controlsLeft = miniGameGridBounds.right + dp(14f);
-        float controlsRight = miniGamePanelBounds.right - dp(12f);
-        if (controlsRight < controlsLeft + dp(72f)) {
-            controlsLeft = miniGamePanelBounds.left + boardSize + dp(10f);
-        }
+        float controlsLeft = miniGameGridBounds.right + dp(12f);
+        float controlsRight = miniGamePanelBounds.right - dp(10f);
         float controlsWidth = Math.max(dp(72f), controlsRight - controlsLeft);
-        float headerTop = miniGamePanelBounds.top + dp(12f);
-        float modeTop = miniGamePanelBounds.top + dp(66f);
-        float buttonHeight = Math.min(dp(27f), Math.max(dp(20f),
-                miniGamePanelBounds.height() * 0.18f));
-        float halfGap = dp(5f);
-        float halfWidth = (controlsWidth - halfGap) * 0.5f;
+        float modeTop = miniGamePanelBounds.top + dp(50f);
+        float modeHeight = Math.min(dp(24f), Math.max(dp(18f),
+                miniGamePanelBounds.height() * 0.16f));
+        float modeGap = dp(5f);
+        float modeHalfWidth = (controlsWidth - modeGap) * 0.5f;
         miniGameTwoPlayerBounds.set(controlsLeft, modeTop,
-                controlsLeft + halfWidth, modeTop + buttonHeight);
-        miniGameCpuBounds.set(controlsLeft + halfWidth + halfGap, modeTop,
-                controlsRight, modeTop + buttonHeight);
+                controlsLeft + modeHalfWidth, modeTop + modeHeight);
+        miniGameCpuBounds.set(controlsLeft + modeHalfWidth + modeGap, modeTop,
+                controlsRight, modeTop + modeHeight);
 
-        float bottom = miniGamePanelBounds.bottom - dp(10f);
-        float actionTop = Math.max(modeTop + buttonHeight + dp(7f), bottom - dp(30f));
-        float actionGap = dp(6f);
-        float newRoundWidth = Math.min(dp(112f), controlsWidth * 0.58f);
+        float actionBottom = miniGamePanelBounds.bottom - dp(8f);
+        float actionHeight = Math.min(dp(28f), Math.max(dp(20f),
+                miniGamePanelBounds.height() * 0.16f));
+        float actionTop = actionBottom - actionHeight;
+        float actionGap = dp(5f);
+        float actionWidth = Math.max(dp(72f), controlsWidth);
+        float newRoundWidth = (actionWidth - actionGap) * 0.62f;
         miniGameNewRoundBounds.set(controlsLeft, actionTop,
-                controlsLeft + newRoundWidth, bottom);
-        miniGameBackBounds.set(
-                Math.max(controlsLeft + newRoundWidth + actionGap, controlsRight - dp(74f)),
-                actionTop, controlsRight, bottom
-        );
-        if (miniGameBackBounds.left >= miniGameBackBounds.right) {
-            miniGameBackBounds.set(controlsRight - dp(64f), actionTop,
-                    controlsRight, bottom);
-            miniGameNewRoundBounds.right = miniGameBackBounds.left - actionGap;
-        }
+                controlsLeft + newRoundWidth, actionBottom);
+        miniGameBackBounds.set(controlsLeft + newRoundWidth + actionGap, actionTop,
+                controlsLeft + actionWidth, actionBottom);
     }
 
     private void layoutSettingsRows(RectF[] rows, float rowTop, float rowGap,
@@ -1350,9 +1343,9 @@ public final class DvdBounceView extends View {
                 miniGamePanelBounds.right - dp(14f), miniGamePanelBounds.top + dp(48f), uiPaint);
 
         drawMiniGameModeButton(canvas, miniGameTwoPlayerBounds,
-                "2 JOGADORES", !miniGameCpuMode);
+                "2P", !miniGameCpuMode);
         drawMiniGameModeButton(canvas, miniGameCpuBounds,
-                "VS MÁQUINA", miniGameCpuMode);
+                "CPU", miniGameCpuMode);
 
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.LEFT);
@@ -1374,9 +1367,14 @@ public final class DvdBounceView extends View {
             status = miniGameCurrentPlayer == 1 ? "Vez do CD: 💿" : "Vez do DVD: 📀";
         }
         String fittedStatus = ellipsizeMiniGameText(status, controlsWidth);
-        canvas.drawText(fittedStatus, controlsLeft, miniGamePanelBounds.centerY() + dp(5f), uiPaint);
+        float statusBaseline = Math.min(
+                Math.max(miniGameCpuBounds.bottom + dp(6f),
+                        miniGamePanelBounds.centerY() + dp(5f)),
+                miniGameNewRoundBounds.top - dp(5f)
+        );
+        canvas.drawText(fittedStatus, controlsLeft, statusBaseline, uiPaint);
 
-        drawMiniGameActionButton(canvas, miniGameNewRoundBounds, "NOVA PARTIDA", true);
+        drawMiniGameActionButton(canvas, miniGameNewRoundBounds, "NOVA", true);
         drawMiniGameActionButton(canvas, miniGameBackBounds, "VOLTAR", false);
     }
 
