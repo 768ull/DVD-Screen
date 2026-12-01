@@ -7,8 +7,8 @@ def requestedVersionName = (project.findProperty("VERSION_NAME") ?: "1.0.0").toS
 
 android {
     namespace "com.dvd.screen"
-    compileSdk 35
-    buildToolsVersion "35.0.0"
+    compileSdk 37
+    buildToolsVersion "36.0.0"
 
     defaultConfig {
         applicationId "com.dvd.screen"

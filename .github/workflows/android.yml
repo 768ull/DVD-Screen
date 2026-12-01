@@ -39,12 +39,12 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" "platforms;android-37" "build-tools;36.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "9.6.0"
 
       - name: Build APKs
         run: |
@@ -84,7 +84,7 @@ jobs:
           KEYSTORE="$RUNNER_TEMP/dvd-screen-release.jks"
           INPUT="app/build/outputs/apk/release/app-release-unsigned.apk"
           OUTPUT="app/build/outputs/apk/release/DVD-Screen-release.apk"
-          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$APKSIGNER" sign \
             --ks "$KEYSTORE" \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
@@ -112,8 +112,8 @@ jobs:
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/apksigner"
-          cp "$ANDROID_HOME/build-tools/35.0.0/apksigner" "$RUNNER_TEMP/apksigner/"
-          cp -R "$ANDROID_HOME/build-tools/35.0.0/lib" "$RUNNER_TEMP/apksigner/"
+          cp "$ANDROID_HOME/build-tools/36.0.0/apksigner" "$RUNNER_TEMP/apksigner/"
+          cp -R "$ANDROID_HOME/build-tools/36.0.0/lib" "$RUNNER_TEMP/apksigner/"
           chmod +x "$RUNNER_TEMP/apksigner/apksigner"
 
       - name: Upload official apksigner tools
