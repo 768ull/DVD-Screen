@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.VIBRATE" />
     <application
         android:allowBackup="false"
         android:hasCode="true"
@@ -18,5 +19,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".arcade.ui.Main"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/AppThemeMain" />
+        <activity
+            android:name=".arcade.ui.Settings"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppThemeOther" />
     </application>
 </manifest>

@@ -55,6 +55,10 @@ public final class DvdBounceView extends View {
         void onBrickBreakerRequested();
     }
 
+    public interface OnClassicArcadeRequestedListener {
+        void onClassicArcadeRequested();
+    }
+
     public interface OnToolRequestedListener {
         void onToolRequested(int toolId);
     }
@@ -270,7 +274,8 @@ public final class DvdBounceView extends View {
     private final RectF miniGameMemoryNewRoundBounds = new RectF();
     private final RectF miniGameMemoryBackBounds = new RectF();
     private final RectF[] miniGameMenuCards = {
-            new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
+            new RectF(), new RectF(), new RectF(),
+            new RectF(), new RectF(), new RectF()
     };
     private final RectF[] miniGameMemoryCells =
             createRectArray(MINI_GAME_MEMORY_MAX_CARDS);
@@ -417,6 +422,7 @@ public final class DvdBounceView extends View {
     private OnInteractiveOptionChangedListener interactiveOptionChangedListener;
     private OnModuleSelectedListener moduleSelectedListener;
     private OnBrickBreakerRequestedListener brickBreakerRequestedListener;
+    private OnClassicArcadeRequestedListener classicArcadeRequestedListener;
     private OnToolRequestedListener toolRequestedListener;
 
     private SoundPool bounceSoundPool;
@@ -511,6 +517,10 @@ public final class DvdBounceView extends View {
 
     public void setOnBrickBreakerRequestedListener(OnBrickBreakerRequestedListener listener) {
         brickBreakerRequestedListener = listener;
+    }
+
+    public void setOnClassicArcadeRequestedListener(OnClassicArcadeRequestedListener listener) {
+        classicArcadeRequestedListener = listener;
     }
 
     public void setOnToolRequestedListener(OnToolRequestedListener listener) {
@@ -1896,6 +1906,8 @@ public final class DvdBounceView extends View {
                 "LAYERED_DISC", "Dama", "P1/P2 ou CPU • 8×8");
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[4],
                 "🧱", "Brick Breaker", "Quebre os blocos • Arkanoid");
+        drawMiniGameCatalogCard(canvas, miniGameMenuCards[5],
+                "📀", "Arcade clássico", "14 jogos retrô • CD / DVD");
         drawMiniGameActionButton(canvas, miniGameMenuCloseBounds, "FECHAR", false);
     }
 
@@ -3150,6 +3162,12 @@ public final class DvdBounceView extends View {
                     miniGamePanelOpen = false;
                     if (brickBreakerRequestedListener != null) {
                         brickBreakerRequestedListener.onBrickBreakerRequested();
+                    }
+                } else if (miniGameMenuCards[5].contains(touchX, touchY)) {
+                    miniGameScreen = MINI_GAME_SCREEN_MENU;
+                    miniGamePanelOpen = false;
+                    if (classicArcadeRequestedListener != null) {
+                        classicArcadeRequestedListener.onClassicArcadeRequested();
                     }
                 }
             } else if ((miniGameScreen == MINI_GAME_SCREEN_MEMORY

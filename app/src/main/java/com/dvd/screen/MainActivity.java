@@ -104,6 +104,7 @@ public final class MainActivity extends Activity {
                 preferences.getBoolean(PREF_BOUNCE_SOUND_ENABLED, true));
         brickBreakerView.setOnExitListener(this::hideBrickBreaker);
         dvdView.setOnBrickBreakerRequestedListener(this::showBrickBreaker);
+        dvdView.setOnClassicArcadeRequestedListener(this::showClassicArcade);
         dvdView.setOnToolRequestedListener(this::onToolRequested);
         dvdView.setSkin(preferences.getInt(
                 PREF_LOGO_SKIN, DvdBounceView.SKIN_DVD_VIDEO));
@@ -597,6 +598,10 @@ public final class MainActivity extends Activity {
         unlockCheckScheduled = false;
     }
 
+
+    private void showClassicArcade() {
+        startActivity(new Intent(this, com.dvd.screen.arcade.ui.Main.class));
+    }
 
     private void showBrickBreaker() {
         if (brickBreakerVisible || brickBreakerView == null || dvdView == null) {

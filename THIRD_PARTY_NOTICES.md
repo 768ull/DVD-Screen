@@ -82,3 +82,12 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+## Simple Brick Games — coleção de 14 minijogos clássicos
+
+Projeto original: https://github.com/TobiasBielefeld/Simple-Brick-Games  
+Revisão incorporada na compilação: `160cd8d0cee6bba8fad3de27c59ccdfc6d57e14d`  
+Copyright © 2015–2016 Tobias Bielefeld. Licença GNU General Public License, versão 3 ou posterior (GPL-3.0-or-later).
+
+O código Java é integrado ao pacote DVD Screen `com.dvd.screen.arcade` durante a compilação pelo script `scripts/import-classic-arcade.sh`. Modificações: abertura por uma entrada própria no catálogo Mini games, identidade visual DVD ARCADE, peças de jogo redesenhadas como discos ópticos CD/DVD, interface em tela cheia e substituição da tela About original por aviso de atribuição. O aplicativo principal permanece nativo e não utiliza WebView. A cópia completa da licença é mantida em `LICENSE` e colocada em `app/src/main/assets/simple_brick_games_license.txt` no APK.

@@ -54,8 +54,8 @@ O arquivo anexado foi identificado como um executável PE32+ x86-64 do Windows, 
 
 ## Requisitos
 
-- Android 6.0 (API 23) ou superior.
-- Java 17 e Android SDK Platform 35 para compilar.
+- Android 7.0 (API 24) ou superior.
+- Java 17 e Android SDK Platform 36 para compilar.
 
 ## Ícone do aplicativo
 
@@ -71,3 +71,12 @@ O aplicativo possui três módulos nativos selecionáveis em Configurações →
 - **DVD Engine:** motor nativo Java/Android com passos fixos, colisões, restituição, gravidade, flutuação e interação por toque.
 
 A escolha do módulo é salva no aparelho. O APK não inclui FPGA, Quartus, player MPEG-2, decodificadores ou bibliotecas de reprodução do MiSTer; somente a lógica visual de idle logo foi reimplementada para Android.
+
+
+## Arcade clássico integrado
+
+O catálogo **Mini games** agora inclui **Arcade clássico**, com os 14 minijogos do projeto Simple Brick Games (Tobias Bielefeld). O código Java é integrado ao APK durante a compilação a partir de uma revisão fixa do projeto original; o telefone não baixa o conteúdo e não precisa de internet para jogar. A interface abre como uma Activity Android nativa, sem WebView e sem instalar um segundo aplicativo.
+
+O código de integração está em `scripts/import-classic-arcade.sh`. O workflow compila a revisão `160cd8d0cee6bba8fad3de27c59ccdfc6d57e14d` de [Simple Brick Games](https://github.com/TobiasBielefeld/Simple-Brick-Games), adapta o pacote Java, traduz a apresentação para DVD ARCADE e usa peças com aparência de discos CD/DVD. O jogo original continua com seus 14 modos, pontuação, níveis, velocidade e configurações.
+
+**Créditos e licença:** Simple Brick Games, Copyright © 2015–2016 Tobias Bielefeld, GNU GPL versão 3 ou posterior (GPL-3.0-or-later). O projeto combinado deve ser distribuído sob GPL-3.0-or-later, manter os créditos e disponibilizar o código-fonte correspondente. A licença completa fica em `LICENSE` e também é incluída nos assets do APK.
