@@ -1486,8 +1486,10 @@ public final class DvdBounceView extends View {
         RectF disc = new RectF(
                 centerX - dp(9f), centerY - dp(5f),
                 centerX + dp(9f), centerY + dp(5f));
+        Path iconClipPath = new Path();
+        iconClipPath.addRoundRect(disc, dp(2.5f), dp(2.5f), Path.Direction.CW);
         int save = canvas.save();
-        canvas.clipRoundRect(disc, dp(2.5f), dp(2.5f));
+        canvas.clipPath(iconClipPath);
 
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setColor(Color.rgb(205, 232, 242));
