@@ -80,3 +80,6 @@ O catálogo **Mini games** agora inclui **Arcade clássico**, com os 14 minijogo
 O código de integração está em `scripts/import-classic-arcade.sh`. O workflow compila a revisão `160cd8d0cee6bba8fad3de27c59ccdfc6d57e14d` de [Simple Brick Games](https://github.com/TobiasBielefeld/Simple-Brick-Games), adapta o pacote Java, traduz a apresentação para DVD ARCADE e usa peças com aparência de discos CD/DVD. O jogo original continua com seus 14 modos, pontuação, níveis, velocidade e configurações.
 
 **Créditos e licença:** Simple Brick Games, Copyright © 2015–2016 Tobias Bielefeld, GNU GPL versão 3 ou posterior (GPL-3.0-or-later). O projeto combinado deve ser distribuído sob GPL-3.0-or-later, manter os créditos e disponibilizar o código-fonte correspondente. A licença completa fica em `LICENSE` e também é incluída nos assets do APK.
+
+
+**Controles do Arcade:** a tela interna permanece em paisagem e oferece setas anterior/próximo para navegar entre Jogo 01 e Jogo 14, botão Jogar/Trocar Jogo e retorno direto ao DVD Screen. A barra antiga de menus foi retirada; o botão de voltar não encerra o processo do aplicativo.

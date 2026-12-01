@@ -22,6 +22,9 @@
         <activity
             android:name=".arcade.ui.Main"
             android:exported="false"
+            android:label="@string/app_name"
+            android:taskAffinity="com.dvd.screen"
+            android:excludeFromRecents="true"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:theme="@style/AppThemeMain" />
