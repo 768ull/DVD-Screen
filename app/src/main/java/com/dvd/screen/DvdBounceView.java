@@ -431,8 +431,8 @@ public final class DvdBounceView extends View {
                 context.getSharedPreferences("dvd_screen_settings", Context.MODE_PRIVATE);
         miniGameCdWins = Math.max(0, gamePreferences.getInt("mini_game_cd_wins", 0));
         miniGameDvdWins = Math.max(0, gamePreferences.getInt("mini_game_dvd_wins", 0));
-        miniGameMemoryBestLevel = clamp(gamePreferences.getInt(
-                "mini_game_memory_best_level", 1), 1, MINI_GAME_MEMORY_MAX_LEVEL);
+        miniGameMemoryBestLevel = Math.max(1, Math.min(MINI_GAME_MEMORY_MAX_LEVEL,
+                gamePreferences.getInt("mini_game_memory_best_level", 1)));
         miniGameMemoryLevel = miniGameMemoryBestLevel;
 
         logoTextPaint.setColor(logoColor);
@@ -2192,7 +2192,7 @@ public final class DvdBounceView extends View {
 
     private void startMemoryLevel(int level) {
         miniGameMemoryToken++;
-        miniGameMemoryLevel = clamp(level, 1, MINI_GAME_MEMORY_MAX_LEVEL);
+        miniGameMemoryLevel = Math.max(1, Math.min(MINI_GAME_MEMORY_MAX_LEVEL, level));
         miniGameMemoryFirst = -1;
         miniGameMemorySecond = -1;
         miniGameMemoryMoves = 0;
