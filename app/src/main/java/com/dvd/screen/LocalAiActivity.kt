@@ -2,7 +2,7 @@ package com.dvd.screen
 
 import android.app.Activity
 import android.app.ActivityManager
-import android.app.PowerManager
+import android.os.PowerManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
