@@ -51,6 +51,10 @@ public final class DvdBounceView extends View {
         void onModuleSelected(int moduleId);
     }
 
+    public interface OnBrickBreakerRequestedListener {
+        void onBrickBreakerRequested();
+    }
+
     public static final int MODULE_STANDARD = DvdModuleRegistry.STANDARD;
     public static final int MODULE_MISTER_DVD = DvdModuleRegistry.MISTER_DVD;
     public static final int MODULE_DVD_ENGINE = DvdModuleRegistry.DVD_ENGINE;
@@ -157,7 +161,7 @@ public final class DvdBounceView extends View {
     private final RectF miniGameMemoryNewRoundBounds = new RectF();
     private final RectF miniGameMemoryBackBounds = new RectF();
     private final RectF[] miniGameMenuCards = {
-            new RectF(), new RectF(), new RectF(), new RectF()
+            new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
     private final RectF[] miniGameMemoryCells = {
             new RectF(), new RectF(), new RectF(),
@@ -223,6 +227,7 @@ public final class DvdBounceView extends View {
     private static final int MINI_GAME_SCREEN_MEMORY = 2;
     private static final int MINI_GAME_SCREEN_STACKING = 3;
     private static final int MINI_GAME_SCREEN_CHECKERS = 4;
+    private static final int MINI_GAME_SCREEN_BRICK_BREAKER = 5;
     private final CdDvdTowerGame stackingGame;
     private final CdDvdCheckersGame checkersGame;
     private int miniGameScreen = MINI_GAME_SCREEN_MENU;
@@ -294,6 +299,7 @@ public final class DvdBounceView extends View {
     private OnInteractiveScoreChangedListener interactiveScoreChangedListener;
     private OnInteractiveOptionChangedListener interactiveOptionChangedListener;
     private OnModuleSelectedListener moduleSelectedListener;
+    private OnBrickBreakerRequestedListener brickBreakerRequestedListener;
 
     private SoundPool bounceSoundPool;
     private int bounceSoundId;
@@ -380,6 +386,10 @@ public final class DvdBounceView extends View {
 
     public void setOnModuleSelectedListener(OnModuleSelectedListener listener) {
         moduleSelectedListener = listener;
+    }
+
+    public void setOnBrickBreakerRequestedListener(OnBrickBreakerRequestedListener listener) {
+        brickBreakerRequestedListener = listener;
     }
 
     public void setSelectedModule(int moduleId) {
@@ -824,28 +834,21 @@ public final class DvdBounceView extends View {
         float right = miniGamePanelBounds.right - dp(12f);
         float centerY = miniGamePanelBounds.centerY();
 
-        // Four games are arranged in a compact 2 × 2 catalog.
+        // Five games use a compact two-column catalog with a third, single card row.
         float cardGap = dp(6f);
         float cardWidth = (right - left - cardGap) * 0.5f;
         float firstCardTop = miniGamePanelBounds.top + dp(44f);
         float availableCardsHeight = miniGamePanelBounds.bottom - dp(24f) - firstCardTop;
         float cardHeight = Math.min(dp(36f),
-                Math.max(dp(18f), (availableCardsHeight - cardGap) * 0.5f));
-        float secondCardTop = firstCardTop + cardHeight + cardGap;
-        float maxCardBottom = miniGamePanelBounds.bottom - dp(24f);
-        if (secondCardTop + cardHeight > maxCardBottom) {
-            cardHeight = Math.max(dp(16f),
-                    (maxCardBottom - firstCardTop - cardGap) * 0.5f);
-            secondCardTop = firstCardTop + cardHeight + cardGap;
+                Math.max(dp(14f), (availableCardsHeight - cardGap * 2f) / 3f));
+        for (int i = 0; i < miniGameMenuCards.length; i++) {
+            int row = i / 2;
+            int column = i % 2;
+            float cardLeft = left + column * (cardWidth + cardGap);
+            float cardTop = firstCardTop + row * (cardHeight + cardGap);
+            miniGameMenuCards[i].set(cardLeft, cardTop,
+                    cardLeft + cardWidth, cardTop + cardHeight);
         }
-        miniGameMenuCards[0].set(left, firstCardTop,
-                left + cardWidth, firstCardTop + cardHeight);
-        miniGameMenuCards[1].set(left + cardWidth + cardGap, firstCardTop,
-                right, firstCardTop + cardHeight);
-        miniGameMenuCards[2].set(left, secondCardTop,
-                left + cardWidth, secondCardTop + cardHeight);
-        miniGameMenuCards[3].set(left + cardWidth + cardGap, secondCardTop,
-                right, secondCardTop + cardHeight);
         miniGameMenuCloseBounds.set(
                 miniGamePanelBounds.centerX() - dp(38f),
                 miniGamePanelBounds.bottom - dp(20f),
@@ -1715,6 +1718,8 @@ public final class DvdBounceView extends View {
                 "▰", "Torre CD/DVD", "Empilhe sem derrubar");
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[3],
                 "LAYERED_DISC", "Dama", "P1/P2 ou CPU • 8×8");
+        drawMiniGameCatalogCard(canvas, miniGameMenuCards[4],
+                "🧱", "Brick Breaker", "Quebre os blocos • Arkanoid");
         drawMiniGameActionButton(canvas, miniGameMenuCloseBounds, "FECHAR", false);
     }
 
@@ -2845,6 +2850,12 @@ public final class DvdBounceView extends View {
                     checkersGame.start(getWidth(), getHeight(),
                             getResources().getDisplayMetrics().density);
                     requestFocus();
+                } else if (miniGameMenuCards[4].contains(touchX, touchY)) {
+                    miniGameScreen = MINI_GAME_SCREEN_BRICK_BREAKER;
+                    miniGamePanelOpen = false;
+                    if (brickBreakerRequestedListener != null) {
+                        brickBreakerRequestedListener.onBrickBreakerRequested();
+                    }
                 }
             } else if ((miniGameScreen == MINI_GAME_SCREEN_MEMORY
                     ? miniGameMemoryBackBounds : miniGameBackBounds).contains(touchX, touchY)

@@ -12,6 +12,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 
 public final class MainActivity extends Activity {
     private static final long STARTUP_FREEZE_MS = 1600L;
@@ -31,7 +32,10 @@ public final class MainActivity extends Activity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private DvdBounceView dvdView;
+    private BrickBreakerView brickBreakerView;
+    private FrameLayout contentRoot;
     private SharedPreferences preferences;
+    private boolean brickBreakerVisible;
     private boolean activityResumed;
     private boolean windowFocused;
     private boolean unlockCheckScheduled;
@@ -59,6 +63,11 @@ public final class MainActivity extends Activity {
         // All app content, including the Variáveis button and its skin selector,
         // is drawn by this app-owned custom View. No Android system Button or Dialog.
         dvdView = new DvdBounceView(this);
+        brickBreakerView = new BrickBreakerView(this);
+        brickBreakerView.setSoundEnabled(
+                preferences.getBoolean(PREF_BOUNCE_SOUND_ENABLED, true));
+        brickBreakerView.setOnExitListener(this::hideBrickBreaker);
+        dvdView.setOnBrickBreakerRequestedListener(this::showBrickBreaker);
         dvdView.setSkin(preferences.getInt(
                 PREF_LOGO_SKIN, DvdBounceView.SKIN_DVD_VIDEO));
         dvdView.setSelectedModule(
@@ -71,8 +80,10 @@ public final class MainActivity extends Activity {
         dvdView.setOnScoreChangedListener(score ->
                 preferences.edit().putInt(PREF_BOUNCE_SCORE, score).apply());
         dvdView.setSoundEnabled(preferences.getBoolean(PREF_BOUNCE_SOUND_ENABLED, true));
-        dvdView.setOnSoundEnabledChangedListener(enabled ->
-                preferences.edit().putBoolean(PREF_BOUNCE_SOUND_ENABLED, enabled).apply());
+        dvdView.setOnSoundEnabledChangedListener(enabled -> {
+            preferences.edit().putBoolean(PREF_BOUNCE_SOUND_ENABLED, enabled).apply();
+            brickBreakerView.setSoundEnabled(enabled);
+        });
         dvdView.setInteractiveScore(preferences.getInt(PREF_INTERACTIVE_SCORE, 0));
         dvdView.setOnInteractiveScoreChangedListener(score ->
                 preferences.edit().putInt(PREF_INTERACTIVE_SCORE, score).apply());
@@ -101,7 +112,16 @@ public final class MainActivity extends Activity {
         });
         dvdView.lockAnimation();
 
-        setContentView(dvdView);
+        contentRoot = new FrameLayout(this);
+        contentRoot.setBackgroundColor(Color.BLACK);
+        contentRoot.addView(dvdView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        brickBreakerView.setVisibility(View.GONE);
+        contentRoot.addView(brickBreakerView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(contentRoot);
         applyImmersiveMode();
     }
 
@@ -109,7 +129,9 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         activityResumed = true;
-        if (dvdView != null) {
+        if (brickBreakerVisible && brickBreakerView != null) {
+            brickBreakerView.setActive(true);
+        } else if (dvdView != null) {
             dvdView.lockAnimation();
         }
         scheduleUnlockWhenFullyEntered();
@@ -122,6 +144,9 @@ public final class MainActivity extends Activity {
         if (dvdView != null) {
             dvdView.lockAnimation();
         }
+        if (brickBreakerView != null) {
+            brickBreakerView.setActive(false);
+        }
         super.onPause();
     }
 
@@ -132,17 +157,24 @@ public final class MainActivity extends Activity {
 
         if (hasFocus) {
             applyImmersiveMode();
-            scheduleUnlockWhenFullyEntered();
+            if (brickBreakerVisible && brickBreakerView != null) {
+                brickBreakerView.setActive(true);
+            } else {
+                scheduleUnlockWhenFullyEntered();
+            }
         } else {
             cancelUnlockCheck();
             if (dvdView != null) {
                 dvdView.lockAnimation();
             }
+            if (brickBreakerView != null) {
+                brickBreakerView.setActive(false);
+            }
         }
     }
 
     private void scheduleUnlockWhenFullyEntered() {
-        if (!activityResumed || !windowFocused || dvdView == null
+        if (!activityResumed || !windowFocused || dvdView == null || brickBreakerVisible
                 || unlockCheckScheduled || dvdView.isAnimationUnlocked()) {
             return;
         }
@@ -194,6 +226,40 @@ public final class MainActivity extends Activity {
         }
         unlockCheck = null;
         unlockCheckScheduled = false;
+    }
+
+
+    private void showBrickBreaker() {
+        if (brickBreakerVisible || brickBreakerView == null || dvdView == null) {
+            return;
+        }
+        brickBreakerVisible = true;
+        cancelUnlockCheck();
+        dvdView.lockAnimation();
+        dvdView.setVisibility(View.GONE);
+        brickBreakerView.setVisibility(View.VISIBLE);
+        brickBreakerView.setActive(activityResumed && windowFocused);
+        brickBreakerView.requestFocus();
+    }
+
+    private void hideBrickBreaker() {
+        if (!brickBreakerVisible || brickBreakerView == null || dvdView == null) {
+            return;
+        }
+        brickBreakerVisible = false;
+        brickBreakerView.setActive(false);
+        brickBreakerView.setVisibility(View.GONE);
+        dvdView.setVisibility(View.VISIBLE);
+        scheduleUnlockWhenFullyEntered();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (brickBreakerVisible) {
+            hideBrickBreaker();
+            return;
+        }
+        super.onBackPressed();
     }
 
     private void applyImmersiveMode() {
