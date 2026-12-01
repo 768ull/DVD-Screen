@@ -1860,7 +1860,7 @@ public final class DvdBounceView extends View {
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[0],
                 "💿", "Jogo da Velha", "2 pessoas ou CPU");
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[1],
-                "💾", "Memória", "Combine os pares");
+                "💾", "Memória", "8 fases • discos e símbolos");
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[2],
                 "▰", "Torre CD/DVD", "Empilhe sem derrubar");
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[3],
@@ -2104,13 +2104,13 @@ public final class DvdBounceView extends View {
 
         String actionLabel = miniGameMemoryPairs == miniGameMemoryTotalPairs
                 ? (miniGameMemoryLevel == MINI_GAME_MEMORY_MAX_LEVEL
-                ? "RECOMEÇAR" : "PRÓXIMO")
-                : "REINICIAR";
+                ? "INÍCIO" : "PRÓX.")
+                : "REIN.";
         drawMiniGameActionButton(canvas, miniGameMemoryNewRoundBounds, actionLabel, true);
         drawMiniGameActionButton(canvas, miniGameMemoryBackBounds, "MENU", false);
     }
 
-        private String fitMiniGameText(String value, float maxWidth) {
+    private String fitMiniGameText(String value, float maxWidth) {
         if (maxWidth <= dp(4f)) {
             return "";
         }
@@ -2216,7 +2216,7 @@ public final class DvdBounceView extends View {
 
 
 
-        private void revealMemoryCard(int index) {
+    private void revealMemoryCard(int index) {
         if (index < 0 || index >= miniGameMemoryCardCount()
                 || miniGameMemoryLocked || miniGameMemoryMatched[index]
                 || index == miniGameMemoryFirst
