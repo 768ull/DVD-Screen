@@ -7,7 +7,7 @@ def requestedVersionName = (project.findProperty("VERSION_NAME") ?: "1.0.0").toS
 
 android {
     namespace "com.dvd.screen"
-    compileSdk 37
+    compileSdk 36
     buildToolsVersion "36.0.0"
 
     defaultConfig {
@@ -44,5 +44,5 @@ dependencies {
     implementation "dev.ffmpegkit-maintained:ffmpeg-kit-video:8.1.9"
 
     // Native libarchive bindings for reading and extracting local archives.
-    implementation "me.zhanghai.android.libarchive:library:1.1.7"
+    implementation "me.zhanghai.android.libarchive:library:1.1.6"
 }
