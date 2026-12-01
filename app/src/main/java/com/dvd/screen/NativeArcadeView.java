@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Point;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -955,9 +956,9 @@ public final class NativeArcadeView extends View {
         float size = Math.min(48f * density, w * 0.12f);
         float y = h - 10f * density - size;
         leftButton.set(w * 0.13f - size / 2, y, w * 0.13f + size / 2, y + size);
-        upButton.set(w * 0.25f - size / 2, y - size * 0.60f, w * 0.25f + size / 2, y + size * 0.40f);
-        downButton.set(w * 0.25f - size / 2, y + size * 0.48f, w * 0.25f + size / 2, y + size * 1.48f);
-        rightButton.set(w * 0.37f - size / 2, y, w * 0.37f + size / 2, y + size);
+        upButton.set(w * 0.25f - size / 2, y, w * 0.25f + size / 2, y + size);
+        downButton.set(w * 0.37f - size / 2, y, w * 0.37f + size / 2, y + size);
+        rightButton.set(w * 0.49f - size / 2, y, w * 0.49f + size / 2, y + size);
         float actionSize = size * 1.12f;
         actionButton.set(w * 0.80f - actionSize / 2, y - 2f * density,
                 w * 0.80f + actionSize / 2, y + actionSize - 2f * density);
@@ -974,9 +975,9 @@ public final class NativeArcadeView extends View {
         drawField(canvas);
         drawGameObjects(canvas);
         drawControls(canvas, h);
-        if (!running) drawMenuOverlay(canvas);
+        if (gameOver) drawOverlay(canvas, "FIM DE JOGO", "Ação para jogar novamente");
         else if (paused) drawOverlay(canvas, "PAUSADO", "Toque em RETOMAR para continuar");
-        else if (gameOver) drawOverlay(canvas, "FIM DE JOGO", "Ação para jogar novamente");
+        else if (!running) drawMenuOverlay(canvas);
     }
 
     private void drawHeader(Canvas canvas, float width) {
@@ -987,7 +988,7 @@ public final class NativeArcadeView extends View {
         String title = String.format("%02d/14  %s", selectedGame + 1, GAME_NAMES[selectedGame]);
         paint.setColor(Color.WHITE);
         paint.setTextSize(14f * density);
-        paint.setTypeface(Paint.createDefaultTypeface());
+        paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         paint.setTextAlign(Paint.Align.CENTER);
         canvas.drawText(title, width * 0.50f, 29f * density, paint);
         String startLabel = !running ? "JOGAR" : (paused ? "RETOMAR" : "PAUSAR");
@@ -1023,7 +1024,9 @@ public final class NativeArcadeView extends View {
         paint.setColor(Color.rgb(132, 169, 205));
         canvas.drawText("VIDAS", right, top + 50f * density, paint);
         paint.setColor(Color.WHITE);
-        canvas.drawText("♥ ".repeat(Math.max(0, lives)), right, top + 66f * density, paint);
+        StringBuilder lifeMarks = new StringBuilder();
+        for (int i = 0; i < lives; i++) lifeMarks.append("♥ ");
+        canvas.drawText(lifeMarks.toString(), right, top + 66f * density, paint);
         paint.setTextAlign(Paint.Align.LEFT);
     }
 
@@ -1057,7 +1060,7 @@ public final class NativeArcadeView extends View {
         paint.setColor(colors[Math.max(1, Math.min(colors.length - 1, kind))]);
         canvas.drawRoundRect(left + 1.2f, top + 1.2f, left + size - 1.2f,
                 top + size - 1.2f, size * 0.16f, size * 0.16f, paint);
-        paint.setColor(0x557FFFFFF);
+        paint.setColor(0x557FFFFF);
         canvas.drawLine(left + size * 0.2f, top + size * 0.2f,
                 left + size * 0.8f, top + size * 0.2f, paint);
     }
