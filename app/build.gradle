@@ -46,7 +46,4 @@ dependencies {
     // Native libarchive bindings for reading and extracting local archives.
     implementation "me.zhanghai.android.libarchive:library:1.1.6"
 
-    // Legacy Android support components used by the integrated 14-game native arcade.
-    implementation "com.android.support:appcompat-v7:28.0.0"
-    implementation "com.android.support:design:28.0.0"
 }
