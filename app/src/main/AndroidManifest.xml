@@ -20,15 +20,10 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".arcade.ui.Main"
+            android:name=".NativeArcadeActivity"
             android:exported="false"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden"
-            android:theme="@style/AppThemeMain" />
-        <activity
-            android:name=".arcade.ui.Settings"
-            android:exported="false"
-            android:screenOrientation="landscape"
-            android:theme="@style/AppThemeOther" />
+            android:theme="@style/AppTheme" />
     </application>
 </manifest>
