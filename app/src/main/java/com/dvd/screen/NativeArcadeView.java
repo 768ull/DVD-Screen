@@ -12,6 +12,8 @@ import android.graphics.Typeface;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.os.Build;
+import android.os.PowerManager;
 import android.os.SystemClock;
 
 import java.util.ArrayList;
@@ -105,7 +107,7 @@ public final class NativeArcadeView extends View {
                 lastHeld = now;
             }
             invalidate();
-            NativeArcadeView.this.postOnAnimation(this);
+            NativeArcadeView.this.postDelayed(this, nextFrameDelayMillis());
         }
     };
 
@@ -229,6 +231,22 @@ public final class NativeArcadeView extends View {
 
     private long tickDelay() {
         return Math.max(48L, 190L - speed * 15L);
+    }
+
+    // Cap normal drawing at roughly 60 fps and lower it when Android reports
+    // thermal pressure. The game simulation keeps its own clock and the
+    // interpolated renderer prevents the slower cadence from changing physics.
+    private long nextFrameDelayMillis() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            PowerManager power = (PowerManager) getContext()
+                    .getSystemService(Context.POWER_SERVICE);
+            if (power != null) {
+                int thermal = power.getCurrentThermalStatus();
+                if (thermal >= PowerManager.THERMAL_STATUS_SEVERE) return 33L;
+                if (thermal >= PowerManager.THERMAL_STATUS_MODERATE) return 24L;
+            }
+        }
+        return 16L;
     }
 
     private void snapshotRenderState() {

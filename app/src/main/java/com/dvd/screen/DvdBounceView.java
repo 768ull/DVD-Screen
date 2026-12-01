@@ -16,6 +16,8 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.media.AudioAttributes;
+import android.os.Build;
+import android.os.PowerManager;
 import android.media.SoundPool;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
@@ -61,6 +63,10 @@ public final class DvdBounceView extends View {
 
     public interface OnToolRequestedListener {
         void onToolRequested(int toolId);
+    }
+
+    public interface OnAiRequestedListener {
+        void onAiRequested();
     }
 
     public static final int MODULE_STANDARD = DvdModuleRegistry.STANDARD;
@@ -267,6 +273,7 @@ public final class DvdBounceView extends View {
     private float hardDriveShaderSize = -1f;
     private final Path hardDriveClipPath = new Path();
     private final RectF settingsButtonBounds = new RectF();
+    private final RectF aiButtonBounds = new RectF();
     private final RectF miniGameButtonBounds = new RectF();
     private final RectF miniGamePanelBounds = new RectF();
     private final RectF miniGameGridBounds = new RectF();
@@ -424,6 +431,7 @@ public final class DvdBounceView extends View {
     private OnBrickBreakerRequestedListener brickBreakerRequestedListener;
     private OnClassicArcadeRequestedListener classicArcadeRequestedListener;
     private OnToolRequestedListener toolRequestedListener;
+    private OnAiRequestedListener aiRequestedListener;
 
     private SoundPool bounceSoundPool;
     private int bounceSoundId;
@@ -525,6 +533,10 @@ public final class DvdBounceView extends View {
 
     public void setOnToolRequestedListener(OnToolRequestedListener listener) {
         toolRequestedListener = listener;
+    }
+
+    public void setOnAiRequestedListener(OnAiRequestedListener listener) {
+        aiRequestedListener = listener;
     }
 
     public void setToolStatus(String status) {
@@ -838,6 +850,13 @@ public final class DvdBounceView extends View {
                 buttonLeft,
                 buttonTop,
                 buttonLeft + buttonDiameter,
+                buttonTop + buttonDiameter
+        );
+        float aiLeft = buttonLeft - dp(6f) - buttonDiameter;
+        aiButtonBounds.set(
+                aiLeft,
+                buttonTop,
+                aiLeft + buttonDiameter,
                 buttonTop + buttonDiameter
         );
         miniGameButtonBounds.set(
@@ -1302,6 +1321,7 @@ public final class DvdBounceView extends View {
         }
 
         drawMiniGameButton(canvas);
+        drawAiButton(canvas);
         drawSettingsButton(canvas);
         if (miniGamePanelOpen) {
             drawMiniGamePanel(canvas);
@@ -1324,8 +1344,25 @@ public final class DvdBounceView extends View {
         }
 
         if (animationUnlocked) {
-            postInvalidateOnAnimation();
+            scheduleAnimationFrame();
         }
+    }
+
+    // Keep the screensaver smooth without wasting cycles on high-refresh
+    // panels; on thermal pressure, reduce redraws while preserving fixed-step
+    // collision physics.
+    private void scheduleAnimationFrame() {
+        int delay = 16;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            PowerManager power = (PowerManager) getContext()
+                    .getSystemService(Context.POWER_SERVICE);
+            if (power != null) {
+                int thermal = power.getCurrentThermalStatus();
+                if (thermal >= PowerManager.THERMAL_STATUS_SEVERE) delay = 33;
+                else if (thermal >= PowerManager.THERMAL_STATUS_MODERATE) delay = 24;
+            }
+        }
+        postInvalidateDelayed(delay);
     }
 
     private void drawDvdLogo(Canvas canvas) {
@@ -1806,6 +1843,27 @@ public final class DvdBounceView extends View {
         canvas.drawCircle(centerX + dp(4f), centerY - dp(1.5f), dp(1.4f), uiPaint);
         canvas.drawCircle(centerX + dp(7f), centerY + dp(1.5f), dp(1.4f), uiPaint);
         uiPaint.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    private void drawAiButton(Canvas canvas) {
+        float centerX = aiButtonBounds.centerX();
+        float centerY = aiButtonBounds.centerY();
+        float radius = aiButtonBounds.width() * 0.5f;
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(Color.argb(45, 22, 139, 255));
+        canvas.drawCircle(centerX, centerY, radius, uiPaint);
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(dp(1.2f));
+        uiPaint.setColor(DVD_BLUE);
+        canvas.drawCircle(centerX, centerY, radius, uiPaint);
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTextSize(dp(13f));
+        uiPaint.setColor(Color.WHITE);
+        Paint.FontMetrics metrics = uiPaint.getFontMetrics();
+        canvas.drawText("IA", centerX,
+                centerY - (metrics.ascent + metrics.descent) * 0.5f, uiPaint);
     }
 
     private void drawSettingsButton(Canvas canvas) {
@@ -3007,6 +3065,7 @@ public final class DvdBounceView extends View {
                     || toolsPanelOpen || diagnosticsPanelOpen
                     || scorePanelOpen || interactiveScorePanelOpen || variablesPanelOpen
                     || miniGameButtonBounds.contains(touchX, touchY)
+                    || aiButtonBounds.contains(touchX, touchY)
                     || settingsButtonBounds.contains(touchX, touchY)) {
                 return true;
             }
@@ -3402,6 +3461,13 @@ public final class DvdBounceView extends View {
                     }
                 }
             }
+            return true;
+        }
+
+        if (aiButtonBounds.contains(touchX, touchY)) {
+            if (aiRequestedListener != null) aiRequestedListener.onAiRequested();
+            invalidate();
+            performClick();
             return true;
         }
 

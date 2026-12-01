@@ -105,6 +105,8 @@ public final class MainActivity extends Activity {
         brickBreakerView.setOnExitListener(this::hideBrickBreaker);
         dvdView.setOnBrickBreakerRequestedListener(this::showBrickBreaker);
         dvdView.setOnClassicArcadeRequestedListener(this::showClassicArcade);
+        dvdView.setOnAiRequestedListener(() ->
+                startActivity(new Intent(this, LocalAiActivity.class)));
         dvdView.setOnToolRequestedListener(this::onToolRequested);
         dvdView.setSkin(preferences.getInt(
                 PREF_LOGO_SKIN, DvdBounceView.SKIN_DVD_VIDEO));
