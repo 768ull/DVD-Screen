@@ -106,9 +106,41 @@ jobs:
             --v4-signing-enabled true \
             --out "$OUTPUT" \
             "$INPUT"
-          "$APKSIGNER" verify --verbose --print-certs "$OUTPUT"
           test -s "$OUTPUT.idsig"
-          echo "APK assinado e arquivo de assinatura V4 (.idsig) criado."
+          echo "APK assinado; validacao completa sera executada no proximo passo."
+
+      - name: Validate APK package, alignment and V1-V4 signatures
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/DVD-Screen-release.apk"
+          ID_SIG="$APK.idsig"
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          AAPT="$TOOLS/aapt"
+          ZIPALIGN="$TOOLS/zipalign"
+          APKSIGNER="$TOOLS/apksigner"
+
+          test -s "$APK"
+          test -s "$ID_SIG"
+          unzip -t "$APK"
+          "$ZIPALIGN" -c -P 16 -v 4 "$APK"
+
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/dvd-screen-badging.txt"
+          grep -Fq "package: name='com.dvd.screen'" "$RUNNER_TEMP/dvd-screen-badging.txt"
+          grep -Fq "sdkVersion:'24'" "$RUNNER_TEMP/dvd-screen-badging.txt"
+          grep -Fq "targetSdkVersion:'35'" "$RUNNER_TEMP/dvd-screen-badging.txt"
+
+          "$APKSIGNER" verify --verbose --min-sdk-version 23 --max-sdk-version 23 "$APK" > "$RUNNER_TEMP/dvd-screen-v1.txt" 2>&1
+          grep -Fq "Verified using v1 scheme (JAR signing): true" "$RUNNER_TEMP/dvd-screen-v1.txt"
+
+          "$APKSIGNER" verify --verbose --print-certs --v4-signature-file "$ID_SIG" "$APK" > "$RUNNER_TEMP/dvd-screen-signatures.txt" 2>&1
+          cat "$RUNNER_TEMP/dvd-screen-signatures.txt"
+          grep -Fq "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/dvd-screen-signatures.txt"
+          grep -Fq "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/dvd-screen-signatures.txt"
+          grep -Fq "Verified using v4 scheme (APK Signature Scheme v4): true" "$RUNNER_TEMP/dvd-screen-signatures.txt"
+          grep -Fq "ea1e3bbe913c7fddbce3c14f9277e9e9120029d59b04f9bf14d3ce4ade723529" "$RUNNER_TEMP/dvd-screen-signatures.txt"
+
+          echo "APK validado: pacote com.dvd.screen, minSdk 24, targetSdk 35, alinhamento e assinaturas V1/V2/V3/V4."
 
       - name: Upload unsigned release APK for offline release signing
         uses: actions/upload-artifact@v4
@@ -133,6 +165,7 @@ jobs:
           path: ${{ runner.temp }}/apksigner/
           if-no-files-found: error
           retention-days: 30
+
       - name: Upload debug APK (test build; not for update installs)
         uses: actions/upload-artifact@v4
         with:
