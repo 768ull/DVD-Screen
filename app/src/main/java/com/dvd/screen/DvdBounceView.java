@@ -701,13 +701,19 @@ public final class DvdBounceView extends View {
         variablesGridBounds.set(left, tabTop + tabHeight + dp(8f),
                 right, Math.max(tabTop + tabHeight + dp(12f), closeBounds.top - dp(8f)));
 
+        // Leave a small header row for the plain DVD and CD text labels.
+        // The nine original skin cards remain below these labels.
+        float originalHeaderHeight = dp(19f);
+        float originalContentTop = variablesGridBounds.top + originalHeaderHeight;
+        float originalAvailableHeight = Math.max(0f,
+                variablesGridBounds.bottom - originalContentTop);
         float originalGapX = dp(6f);
         float originalGapY = dp(6f);
         float originalWidth = (variablesGridBounds.width() - originalGapX * 2f) / 3f;
         float originalHeight = Math.min(dp(49f),
-                (variablesGridBounds.height() - originalGapY * 2f) / 3f);
-        float originalTop = variablesGridBounds.top
-                + Math.max(0f, (variablesGridBounds.height()
+                Math.max(0f, (originalAvailableHeight - originalGapY * 2f) / 3f));
+        float originalTop = originalContentTop
+                + Math.max(0f, (originalAvailableHeight
                 - (originalHeight * 3f + originalGapY * 2f)) * 0.5f);
         for (int i = 0; i < optionBounds.length; i++) {
             int row = i / 3;
@@ -2481,10 +2487,7 @@ public final class DvdBounceView extends View {
                 panelBounds.top + dp(28f), uiPaint);
 
         String selectedDescription;
-        if (variablesCategory == VARIABLES_CATEGORY_ORIGINALS) {
-            // Plain text labels only; they are not additional logo skins.
-            selectedDescription = "DVD  •  CD";
-        } else if (isLetterSkin(skin)) {
+        if (isLetterSkin(skin)) {
             selectedDescription = "Letra " + textSkinValue(skin)
                     + " • muda de cor ao bater nas paredes";
         } else if (isNumberSkin(skin)) {
@@ -2508,6 +2511,7 @@ public final class DvdBounceView extends View {
         int save = canvas.save();
         canvas.clipRect(variablesGridBounds);
         if (variablesCategory == VARIABLES_CATEGORY_ORIGINALS) {
+            drawOriginalCategoryLabels(canvas);
             drawOriginalSkinCells(canvas);
         } else if (variablesCategory == VARIABLES_CATEGORY_ALPHABET) {
             for (int i = 0; i < variableLetterBounds.length; i++) {
@@ -2553,6 +2557,21 @@ public final class DvdBounceView extends View {
         Paint.FontMetrics metrics = uiPaint.getFontMetrics();
         float baseline = bounds.centerY() - (metrics.ascent + metrics.descent) * 0.5f;
         canvas.drawText(label, bounds.centerX(), baseline, uiPaint);
+    }
+
+    private void drawOriginalCategoryLabels(Canvas canvas) {
+        // These are plain category labels, not selectable logo skins.
+        float centerY = variablesGridBounds.top + dp(13f);
+        float quarterWidth = variablesGridBounds.width() * 0.25f;
+
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.CENTER);
+        uiPaint.setTypeface(Typeface.create("sans-serif-bold", Typeface.BOLD));
+        uiPaint.setTextSize(dp(10f));
+        uiPaint.setColor(DVD_BLUE);
+        canvas.drawText("DVD", variablesGridBounds.left + quarterWidth, centerY, uiPaint);
+        uiPaint.setColor(Color.rgb(226, 188, 93));
+        canvas.drawText("CD", variablesGridBounds.left + quarterWidth * 3f, centerY, uiPaint);
     }
 
     private void drawOriginalSkinCells(Canvas canvas) {
