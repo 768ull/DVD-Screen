@@ -73,13 +73,26 @@ O aplicativo possui três módulos nativos selecionáveis em Configurações →
 A escolha do módulo é salva no aparelho. O APK não inclui FPGA, Quartus, player MPEG-2, decodificadores ou bibliotecas de reprodução do MiSTer; somente a lógica visual de idle logo foi reimplementada para Android.
 
 
-## Arcade clássico integrado
+## DVD Arcade nativo
 
-O catálogo **Mini games** agora inclui **Arcade clássico**, com os 14 minijogos do projeto Simple Brick Games (Tobias Bielefeld). O código Java é integrado ao APK durante a compilação a partir de uma revisão fixa do projeto original; o telefone não baixa o conteúdo e não precisa de internet para jogar. A interface abre como uma Activity Android nativa, sem WebView e sem instalar um segundo aplicativo.
+O catálogo **Mini games** inclui agora 14 jogos implementados de forma independente no próprio projeto, em Java e Canvas do Android. Não há código de jogos de terceiros importado, download de fontes externas durante a compilação, WebView ou pacote adicional. O motor, a renderização, os controles e as regras ficam dentro do aplicativo.
 
-O código de integração está em `scripts/import-classic-arcade.sh`. O workflow compila a revisão `160cd8d0cee6bba8fad3de27c59ccdfc6d57e14d` de [Simple Brick Games](https://github.com/TobiasBielefeld/Simple-Brick-Games), adapta o pacote Java, traduz a apresentação para DVD ARCADE e usa peças com aparência de discos CD/DVD. O jogo original continua com seus 14 modos, pontuação, níveis, velocidade e configurações.
+Os 14 modos são:
+1. **Tanques:** mova o blindado, desvie dos disparos e elimine os tanques adversários.
+2. **Rebatedor:** controle a plataforma, rebata a bola e destrua os blocos.
+3. **Rebatedor duplo:** mantenha a bola em jogo usando as plataformas superior e inferior.
+4. **Passagem:** atravesse a barreira móvel e conduza a bola até o topo.
+5. **Corrida:** desvie dos veículos em duas faixas.
+6. **Corrida 3 pistas:** troque entre três faixas para evitar colisões.
+7. **Túnel:** sobreviva mantendo o jogador dentro da abertura que se desloca.
+8. **Chuva de blocos:** atire nos blocos que descem antes que atinjam a base.
+9. **Linhas:** encaixe os disparos e complete linhas para removê-las.
+10. **Contra-ataque:** destrua a formação invasora enquanto evita os projéteis inimigos.
+11. **Cobra:** recolha os pontos, cresça e evite paredes e o próprio corpo.
+12. **Travessia:** atravesse as pistas móveis sem colidir com os veículos.
+13. **Combinação:** escolha a faixa e ajuste os alvos para combinar as peças que caem.
+14. **Blocos:** encaixe e gire peças para completar linhas.
 
-**Créditos e licença:** Simple Brick Games, Copyright © 2015–2016 Tobias Bielefeld, GNU GPL versão 3 ou posterior (GPL-3.0-or-later). O projeto combinado deve ser distribuído sob GPL-3.0-or-later, manter os créditos e disponibilizar o código-fonte correspondente. A licença completa fica em `LICENSE` e também é incluída nos assets do APK.
+A seleção é feita pelas setas anterior/próximo no cabeçalho. **JOGAR** inicia o modo escolhido; o controle de ação dispara, gira ou confirma conforme o jogo. Os comandos também aceitam teclado/controles direcionais. Cada modo tem pontuação, recorde local, níveis e vidas quando aplicável. O botão **SAIR** retorna diretamente ao DVD Screen.
 
-
-**Controles do Arcade:** a tela interna permanece em paisagem e oferece setas anterior/próximo para navegar entre Jogo 01 e Jogo 14, botão Jogar/Trocar Jogo e retorno direto ao DVD Screen. A barra antiga de menus foi retirada; o botão de voltar não encerra o processo do aplicativo.
+A implementação atual é uma reinterpretação própria das mecânicas gerais desses gêneros de jogos. Nenhuma classe, recurso gráfico ou arquivo executável do projeto externo de 14 jogos é incorporado ao APK.
