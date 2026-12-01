@@ -75,7 +75,11 @@ public final class DvdBounceView extends View {
     private static final int SKIN_LETTER_COUNT = 26;
     private static final int SKIN_NUMBER_BASE = SKIN_LETTER_BASE + SKIN_LETTER_COUNT;
     private static final int SKIN_NUMBER_COUNT = 100;
-    private static final int SKIN_COUNT = SKIN_NUMBER_BASE + SKIN_NUMBER_COUNT;
+    // Two additional text-only choices shown in Variáveis > Originais.
+    private static final int SKIN_DVD_TEXT = SKIN_NUMBER_BASE + SKIN_NUMBER_COUNT;
+    private static final int SKIN_CD_TEXT = SKIN_DVD_TEXT + 1;
+    private static final int SKIN_COUNT = SKIN_CD_TEXT + 1;
+    private static final int VARIABLE_ORIGINAL_TEXT_COUNT = 2;
 
     private static final int VARIABLES_CATEGORY_ORIGINALS = 0;
     private static final int VARIABLES_CATEGORY_ALPHABET = 1;
@@ -169,8 +173,7 @@ public final class DvdBounceView extends View {
     private final RectF panelBounds = new RectF();
     private final RectF closeBounds = new RectF();
     private final RectF[] optionBounds = {
-            new RectF(), new RectF(), new RectF(), new RectF(),
-            new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
+            new RectF(), new RectF()
     };
     private final RectF[] variablesCategoryBounds = {
             new RectF(), new RectF(), new RectF()
@@ -504,10 +507,17 @@ public final class DvdBounceView extends View {
     }
 
     private boolean isTextSkin(int requestedSkin) {
-        return isLetterSkin(requestedSkin) || isNumberSkin(requestedSkin);
+        return isLetterSkin(requestedSkin) || isNumberSkin(requestedSkin)
+                || requestedSkin == SKIN_DVD_TEXT || requestedSkin == SKIN_CD_TEXT;
     }
 
     private String textSkinValue(int requestedSkin) {
+        if (requestedSkin == SKIN_DVD_TEXT) {
+            return "DVD";
+        }
+        if (requestedSkin == SKIN_CD_TEXT) {
+            return "CD";
+        }
         if (isLetterSkin(requestedSkin)) {
             return String.valueOf((char) ('A' + requestedSkin - SKIN_LETTER_BASE));
         }
@@ -518,6 +528,12 @@ public final class DvdBounceView extends View {
     }
 
     private int colorForTextSkin(int requestedSkin) {
+        if (requestedSkin == SKIN_DVD_TEXT) {
+            return Color.rgb(76, 164, 255);
+        }
+        if (requestedSkin == SKIN_CD_TEXT) {
+            return Color.rgb(244, 194, 66);
+        }
         int index = isLetterSkin(requestedSkin)
                 ? requestedSkin - SKIN_LETTER_BASE
                 : requestedSkin - SKIN_NUMBER_BASE;
@@ -701,20 +717,15 @@ public final class DvdBounceView extends View {
         variablesGridBounds.set(left, tabTop + tabHeight + dp(8f),
                 right, Math.max(tabTop + tabHeight + dp(12f), closeBounds.top - dp(8f)));
 
-        float originalGapX = dp(6f);
-        float originalGapY = dp(6f);
-        float originalWidth = (variablesGridBounds.width() - originalGapX * 2f) / 3f;
-        float originalHeight = Math.min(dp(49f),
-                (variablesGridBounds.height() - originalGapY * 2f) / 3f);
-        float originalTop = variablesGridBounds.top
-                + Math.max(0f, (variablesGridBounds.height()
-                - (originalHeight * 3f + originalGapY * 2f)) * 0.5f);
-        for (int i = 0; i < optionBounds.length; i++) {
-            int row = i / 3;
-            int column = i % 3;
-            float x1 = variablesGridBounds.left + column * (originalWidth + originalGapX);
-            float y1 = originalTop + row * (originalHeight + originalGapY);
-            optionBounds[i].set(x1, y1, x1 + originalWidth, y1 + originalHeight);
+        float originalGapX = dp(12f);
+        float originalWidth = (variablesGridBounds.width() - originalGapX) / 2f;
+        float originalHeight = Math.min(dp(76f),
+                Math.max(dp(42f), variablesGridBounds.height() * 0.66f));
+        float originalTop = variablesGridBounds.centerY() - originalHeight * 0.5f;
+        for (int i = 0; i < VARIABLE_ORIGINAL_TEXT_COUNT; i++) {
+            float x1 = variablesGridBounds.left + i * (originalWidth + originalGapX);
+            optionBounds[i].set(x1, originalTop,
+                    x1 + originalWidth, originalTop + originalHeight);
         }
 
         // Only the active category controls the shared scroll position.
@@ -2487,6 +2498,9 @@ public final class DvdBounceView extends View {
         } else if (isNumberSkin(skin)) {
             selectedDescription = "Número " + textSkinValue(skin)
                     + " • muda de cor ao bater nas paredes";
+        } else if (skin == SKIN_DVD_TEXT || skin == SKIN_CD_TEXT) {
+            selectedDescription = "Palavra " + textSkinValue(skin)
+                    + " • muda de cor ao bater nas paredes";
         } else {
             selectedDescription = SKIN_DESCRIPTIONS[Math.min(
                     skin, ORIGINAL_SKIN_COUNT - 1)];
@@ -2553,40 +2567,32 @@ public final class DvdBounceView extends View {
     }
 
     private void drawOriginalSkinCells(Canvas canvas) {
-        for (int i = 0; i < ORIGINAL_SKIN_COUNT; i++) {
-            RectF row = optionBounds[i];
-            boolean selected = i == skin;
-
-            uiPaint.setStyle(Paint.Style.FILL);
-            uiPaint.setColor(selected ? Color.rgb(20, 43, 67) : ROW_COLOR);
-            canvas.drawRoundRect(row, dp(8f), dp(8f), uiPaint);
-
-            uiPaint.setStyle(Paint.Style.STROKE);
-            uiPaint.setStrokeWidth(selected ? dp(1.5f) : dp(0.8f));
-            uiPaint.setColor(selected ? DVD_BLUE : Color.rgb(49, 61, 77));
-            canvas.drawRoundRect(row, dp(8f), dp(8f), uiPaint);
-
-            uiPaint.setStyle(Paint.Style.FILL);
-            uiPaint.setTextAlign(Paint.Align.LEFT);
-            uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            uiPaint.setTextSize(dp(9f));
-            uiPaint.setColor(selected ? Color.WHITE : Color.rgb(224, 229, 237));
-            Paint.FontMetrics nameMetrics = uiPaint.getFontMetrics();
-            float nameBaseline = row.centerY()
-                    - (nameMetrics.ascent + nameMetrics.descent) * 0.5f;
-            float markerX = row.right - dp(11f);
-            float textMaxWidth = Math.max(dp(28f), markerX - row.left - dp(17f));
-            String skinName = ellipsizeText(SKIN_NAMES[i], uiPaint, textMaxWidth);
-            canvas.drawText(skinName, row.left + dp(7f), nameBaseline, uiPaint);
-
-            uiPaint.setStyle(Paint.Style.STROKE);
-            uiPaint.setStrokeWidth(dp(1.4f));
-            uiPaint.setColor(selected ? DVD_BLUE : Color.rgb(103, 118, 137));
-            canvas.drawCircle(markerX, row.centerY(), dp(5f), uiPaint);
-            if (selected) {
-                uiPaint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(markerX, row.centerY(), dp(2.5f), uiPaint);
+        for (int i = 0; i < VARIABLE_ORIGINAL_TEXT_COUNT; i++) {
+            int skinId = i == 0 ? SKIN_DVD_TEXT : SKIN_CD_TEXT;
+            RectF bounds = optionBounds[i];
+            if (!RectF.intersects(bounds, variablesGridBounds)) {
+                continue;
             }
+            boolean selected = skin == skinId;
+            int accent = colorForTextSkin(skinId);
+
+            uiPaint.setStyle(Paint.Style.FILL);
+            uiPaint.setColor(selected ? Color.rgb(22, 48, 73) : ROW_COLOR);
+            canvas.drawRoundRect(bounds, dp(8f), dp(8f), uiPaint);
+
+            uiPaint.setStyle(Paint.Style.STROKE);
+            uiPaint.setStrokeWidth(selected ? dp(1.6f) : dp(0.9f));
+            uiPaint.setColor(selected ? accent : Color.rgb(49, 61, 77));
+            canvas.drawRoundRect(bounds, dp(8f), dp(8f), uiPaint);
+
+            uiPaint.setStyle(Paint.Style.FILL);
+            uiPaint.setTextAlign(Paint.Align.CENTER);
+            uiPaint.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+            uiPaint.setTextSize(Math.min(dp(25f), bounds.height() * 0.48f));
+            uiPaint.setColor(selected ? Color.WHITE : accent);
+            Paint.FontMetrics metrics = uiPaint.getFontMetrics();
+            float baseline = bounds.centerY() - (metrics.ascent + metrics.descent) * 0.5f;
+            canvas.drawText(textSkinValue(skinId), bounds.centerX(), baseline, uiPaint);
         }
     }
 
@@ -2952,9 +2958,10 @@ public final class DvdBounceView extends View {
 
             if (variablesGridBounds.contains(touchX, touchY)) {
                 if (variablesCategory == VARIABLES_CATEGORY_ORIGINALS) {
-                    for (int i = 0; i < ORIGINAL_SKIN_COUNT; i++) {
+                    for (int i = 0; i < VARIABLE_ORIGINAL_TEXT_COUNT; i++) {
                         if (optionBounds[i].contains(touchX, touchY)) {
-                            selectSkinFromVariables(i);
+                            selectSkinFromVariables(
+                                    i == 0 ? SKIN_DVD_TEXT : SKIN_CD_TEXT);
                             return true;
                         }
                     }
