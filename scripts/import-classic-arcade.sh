@@ -30,6 +30,13 @@ find "$ARCADE_JAVA" -type f -name '*.java' -print0 |
 find "$ARCADE_JAVA" -type f -name '*.java' -print0 |
   xargs -0 sed -i 's/import com\.dvd\.screen\.arcade\.R;/import com.dvd.screen.R;/'
 
+# Every relocated subpackage must use the host application's generated R class.
+while IFS= read -r -d '' java_file; do
+  if ! grep -q '^import com\.dvd\.screen\.R;' "$java_file"; then
+    sed -i '/^package .*;$/a\\nimport com.dvd.screen.R;' "$java_file"
+  fi
+done < <(find "$ARCADE_JAVA" -type f -name '*.java' -print0)
+
 # Import only the layouts/settings/resources used by the 14 games.
 mkdir -p "$TARGET_RES/drawable" "$TARGET_RES/raw" "$TARGET_RES/layout" \
   "$TARGET_RES/layout-land" "$TARGET_RES/menu" "$TARGET_RES/xml" \
