@@ -31,11 +31,22 @@ find "$ARCADE_JAVA" -type f -name '*.java' -print0 |
   xargs -0 sed -i 's/import com\.dvd\.screen\.arcade\.R;/import com.dvd.screen.R;/'
 
 # Every relocated subpackage must use the host application's generated R class.
-while IFS= read -r -d '' java_file; do
-  if ! grep -q '^import com\.dvd\.screen\.R;' "$java_file"; then
-    sed -i '/^package .*;$/a\\nimport com.dvd.screen.R;' "$java_file"
-  fi
-done < <(find "$ARCADE_JAVA" -type f -name '*.java' -print0)
+python3 - "$ARCADE_JAVA" <<'PY'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+for path in root.rglob("*.java"):
+    source = path.read_text(encoding="utf-8")
+    if "import com.dvd.screen.R;" in source:
+        continue
+    lines = source.splitlines()
+    package_index = next((i for i, line in enumerate(lines) if line.startswith("package ")), None)
+    if package_index is None:
+        raise SystemExit(f"Missing package declaration in {path}")
+    lines.insert(package_index + 1, "")
+    lines.insert(package_index + 2, "import com.dvd.screen.R;")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
 
 # Import only the layouts/settings/resources used by the 14 games.
 mkdir -p "$TARGET_RES/drawable" "$TARGET_RES/raw" "$TARGET_RES/layout" \
