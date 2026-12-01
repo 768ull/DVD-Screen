@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# Only the newest push may publish the moving android-latest release.
+concurrency:
+  group: dvd-screen-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
