@@ -717,26 +717,36 @@ public final class DvdBounceView extends View {
             optionBounds[i].set(x1, y1, x1 + originalWidth, y1 + originalHeight);
         }
 
-        layoutVariableSymbolCells(variableLetterBounds, SKIN_LETTER_COUNT);
-        layoutVariableSymbolCells(variableNumberBounds, SKIN_NUMBER_COUNT);
+        // Only the active category controls the shared scroll position.
+        // Laying out the shorter alphabet grid while Numbers is selected used
+        // to clamp the 1-100 list back to the alphabet's much smaller range.
+        if (variablesCategory == VARIABLES_CATEGORY_ALPHABET) {
+            variablesScrollOffset = clamp(variablesScrollOffset, 0f,
+                    variableGridMaxScroll(SKIN_LETTER_COUNT));
+            layoutVariableSymbolCells(variableLetterBounds, SKIN_LETTER_COUNT,
+                    variablesScrollOffset);
+        } else if (variablesCategory == VARIABLES_CATEGORY_NUMBERS) {
+            variablesScrollOffset = clamp(variablesScrollOffset, 0f,
+                    variableGridMaxScroll(SKIN_NUMBER_COUNT));
+            layoutVariableSymbolCells(variableNumberBounds, SKIN_NUMBER_COUNT,
+                    variablesScrollOffset);
+        } else {
+            variablesScrollOffset = 0f;
+        }
     }
 
-    private void layoutVariableSymbolCells(RectF[] cells, int count) {
+    private void layoutVariableSymbolCells(RectF[] cells, int count, float scrollOffset) {
         float gap = dp(5f);
         int columns = variableGridColumns();
         float cellWidth = (variablesGridBounds.width() - gap * (columns - 1)) / columns;
         float cellHeight = variableGridCellHeight();
-        int rows = (count + columns - 1) / columns;
-        float contentHeight = rows * cellHeight + Math.max(0, rows - 1) * gap;
-        float maxScroll = Math.max(0f, contentHeight - variablesGridBounds.height());
-        variablesScrollOffset = clamp(variablesScrollOffset, 0f, maxScroll);
 
         for (int i = 0; i < count; i++) {
             int row = i / columns;
             int column = i % columns;
             float x1 = variablesGridBounds.left + column * (cellWidth + gap);
             float y1 = variablesGridBounds.top + row * (cellHeight + gap)
-                    - variablesScrollOffset;
+                    - scrollOffset;
             cells[i].set(x1, y1, x1 + cellWidth, y1 + cellHeight);
         }
     }
@@ -2663,9 +2673,11 @@ public final class DvdBounceView extends View {
                             variablesScrollStartOffset + scrollDistance,
                             0f, variableGridMaxScroll(count));
                     if (variablesCategory == VARIABLES_CATEGORY_ALPHABET) {
-                        layoutVariableSymbolCells(variableLetterBounds, SKIN_LETTER_COUNT);
+                        layoutVariableSymbolCells(variableLetterBounds, SKIN_LETTER_COUNT,
+                                variablesScrollOffset);
                     } else if (variablesCategory == VARIABLES_CATEGORY_NUMBERS) {
-                        layoutVariableSymbolCells(variableNumberBounds, SKIN_NUMBER_COUNT);
+                        layoutVariableSymbolCells(variableNumberBounds, SKIN_NUMBER_COUNT,
+                                variablesScrollOffset);
                     }
                     invalidate();
                     return true;
