@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SOURCE_DIR="$(cd "\${1:-$ROOT/.third_party/Simple-Brick-Games}" && pwd)"
+SOURCE_DIR="$(cd "${1:-$ROOT/.third_party/Simple-Brick-Games}" && pwd)"
 APP_ROOT="$ROOT/app/src/main"
 SOURCE_APP="$SOURCE_DIR/app/src/main"
 SOURCE_JAVA="$SOURCE_APP/java/de/tobiasbielefeld/brickgames"
