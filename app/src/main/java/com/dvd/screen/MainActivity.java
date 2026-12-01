@@ -235,13 +235,16 @@ public final class MainActivity extends Activity {
                 pendingFfmpegInput = input;
                 pendingFfmpegOutput = output;
 
-                String command = "-hide_banner -y -i " + shellQuote(input.getAbsolutePath())
+                final File conversionInput = input;
+                final File conversionOutput = output;
+                String command = "-hide_banner -y -i " + shellQuote(conversionInput.getAbsolutePath())
                         + " -map 0:v? -map 0:a? -c:v mpeg4 -q:v 5"
                         + " -c:a aac -b:a 128k -movflags +faststart "
-                        + shellQuote(output.getAbsolutePath());
+                        + shellQuote(conversionOutput.getAbsolutePath());
                 mainHandler.post(() -> dvdView.setToolStatus("FFmpeg está convertendo o arquivo..."));
                 FFmpegKit.executeAsync(command, session -> {
-                    if (ReturnCode.isSuccess(session.getReturnCode()) && output.length() > 0L) {
+                    if (ReturnCode.isSuccess(session.getReturnCode())
+                            && conversionOutput.isFile() && conversionOutput.length() > 0L) {
                         mainHandler.post(() -> {
                             dvdView.setToolStatus("Conversão concluída. Escolha onde salvar o MP4.");
                             Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -339,6 +342,7 @@ public final class MainActivity extends Activity {
         dvdView.setToolStatus("libarchive está lendo o arquivo...");
         toolExecutor.execute(() -> {
             int extracted = 0;
+            int processedEntries = 0;
             long extractedBytes = 0L;
             long archiveHandle = 0L;
             try (ParcelFileDescriptor input = getContentResolver().openFileDescriptor(archiveUri, "r")) {
@@ -359,7 +363,7 @@ public final class MainActivity extends Activity {
                 Map<String, Uri> directories = new HashMap<>();
                 long entry = Archive.readNextHeader(archiveHandle);
                 while (entry != 0L) {
-                    if (extracted >= MAX_ARCHIVE_ENTRIES) {
+                    if (processedEntries++ >= MAX_ARCHIVE_ENTRIES) {
                         throw new IOException("O arquivo contém mais de 10.000 itens.");
                     }
                     String entryName = ArchiveEntry.pathnameUtf8(entry);
@@ -372,7 +376,7 @@ public final class MainActivity extends Activity {
                         Archive.readDataSkip(archiveHandle);
                     } else {
                         Uri parent = ensureArchiveParent(outputRoot, directories, segments,
-                                directory ? segments.size() : segments.size() - 1);
+                                segments.size() - 1);
                         if (directory) {
                             String key = joinSegments(segments, segments.size());
                             if (!directories.containsKey(key)) {

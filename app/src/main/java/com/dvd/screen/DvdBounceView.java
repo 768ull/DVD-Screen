@@ -3620,6 +3620,13 @@ public final class DvdBounceView extends View {
         float maxY = Math.max(animationAreaTop, animationAreaHeight - logoHeight);
         long nowMs = System.nanoTime() / 1_000_000L;
 
+        if (selectedModule == MODULE_LINUX) {
+            DvdMotionState step = linuxDvdModule.step(
+                    x, y, velocityX, velocityY, maxX, maxY, animationAreaTop, deltaSeconds);
+            applyEngineStep(step, false);
+            return;
+        }
+
         if (interactiveModeEnabled && interactivePhysicsActive && !draggingLogo) {
             if (floatingModeEnabled) {
                 applyEngineStep(DvdEngineModule.stepFloating(
@@ -3653,13 +3660,6 @@ public final class DvdBounceView extends View {
             DvdMotionState step = DvdEngineModule.stepBounce(
                     x, y, velocityX, velocityY, maxX, maxY, animationAreaTop,
                     deltaSeconds, 1.0f);
-            applyEngineStep(step, false);
-            return;
-        }
-
-        if (selectedModule == MODULE_LINUX) {
-            DvdMotionState step = linuxDvdModule.step(
-                    x, y, velocityX, velocityY, maxX, maxY, animationAreaTop, deltaSeconds);
             applyEngineStep(step, false);
             return;
         }

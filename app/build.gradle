@@ -41,7 +41,7 @@ dependencies {
     implementation "org.dyn4j:dyn4j:6.0.0"
 
     // Maintained Android FFmpegKit video tier (LGPL, no GPL codecs).
-    implementation "dev.ffmpegkit-maintained:ffmpeg-kit-video:8.1.7"
+    implementation "dev.ffmpegkit-maintained:ffmpeg-kit-video:8.1.9"
 
     // Native libarchive bindings for reading and extracting local archives.
     implementation "me.zhanghai.android.libarchive:library:1.1.7"
