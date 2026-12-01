@@ -45,7 +45,10 @@ public final class BrickBreakerView extends View implements Choreographer.FrameC
     private static final double FIXED_STEP_SECONDS = 1.0 / 120.0;
     private static final double MAX_FRAME_DELTA_SECONDS = 0.05;
     private static final int MAX_PHYSICS_STEPS_PER_FRAME = 8;
-    private static final float MAX_PADDLE_ANGLE_DEGREES = 65f;
+    private static final float MAX_PADDLE_ANGLE_DEGREES = 55f;
+    // Keep a useful vertical component after wall/brick rebounds. This prevents
+    // near-horizontal trajectories from ricocheting across the screen indefinitely.
+    private static final float MIN_VERTICAL_SPEED_RATIO = 0.58f;
     private static final float BASE_BALL_SPEED_DP = 390f;
     private static final float MAX_BALL_SPEED_DP = 1150f;
     private static final int[] BRICK_COLORS = {
@@ -67,6 +70,7 @@ public final class BrickBreakerView extends View implements Choreographer.FrameC
     private final RectF dvdSkinBounds = new RectF();
     private final RectF cdSkinBounds = new RectF();
     private final RectF playBounds = new RectF();
+    private final RectF menuBackBounds = new RectF();
     private final RectF pauseBounds = new RectF();
     private final RectF resumeBounds = new RectF();
     private final RectF pauseExitBounds = new RectF();
@@ -225,6 +229,7 @@ public final class BrickBreakerView extends View implements Choreographer.FrameC
         brickTop = dp(72f);
 
         float button = dp(30f);
+        menuBackBounds.set(dp(10f), dp(9f), dp(78f), dp(9f) + button);
         pauseBounds.set(arenaWidth - dp(42f), dp(9f),
                 arenaWidth - dp(10f), dp(9f) + button);
         float skinWidth = Math.min(dp(132f), arenaWidth * 0.36f);
@@ -497,6 +502,10 @@ public final class BrickBreakerView extends View implements Choreographer.FrameC
     }
 
     private void updateBallSubstep(float deltaSeconds) {
+        // Normalize overly flat trajectories without changing their total speed.
+        // Apply before movement so a side collision can never trap the ball in a
+        // long wall-to-wall path with almost no vertical progress.
+        constrainBallTrajectory();
         float previousX = ballX;
         float previousY = ballY;
         ballX += ballVelocityX * deltaSeconds;
@@ -561,6 +570,26 @@ public final class BrickBreakerView extends View implements Choreographer.FrameC
      * Resolves a circle against an axis-aligned rectangle. The closest point gives
      * the face/corner normal; penetration is removed before reflecting the velocity.
      */
+    private void constrainBallTrajectory() {
+        float speed = (float) Math.hypot(ballVelocityX, ballVelocityY);
+        if (speed <= 0.001f) {
+            return;
+        }
+        float minimumVertical = speed * MIN_VERTICAL_SPEED_RATIO;
+        if (Math.abs(ballVelocityY) >= minimumVertical) {
+            return;
+        }
+        float verticalDirection = ballVelocityY < 0f ? -1f : 1f;
+        if (Math.abs(ballVelocityY) < 0.001f) {
+            verticalDirection = -1f;
+        }
+        float horizontalDirection = ballVelocityX < 0f ? -1f : 1f;
+        ballVelocityY = verticalDirection * minimumVertical;
+        ballVelocityX = horizontalDirection
+                * (float) Math.sqrt(Math.max(0f, speed * speed
+                - minimumVertical * minimumVertical));
+    }
+
     private boolean resolveCircleRect(RectF rectangle) {
         float closestX = clamp(ballX, rectangle.left, rectangle.right);
         float closestY = clamp(ballY, rectangle.top, rectangle.bottom);
@@ -732,6 +761,7 @@ public final class BrickBreakerView extends View implements Choreographer.FrameC
     }
 
     private void drawSelectionMenu(Canvas canvas) {
+        drawButton(canvas, menuBackBounds, "‹ DVD", false);
         drawCenteredText(canvas, "BRICK BREAKER", arenaWidth * 0.5f,
                 arenaHeight * 0.20f, dp(25f), Color.WHITE);
         drawCenteredText(canvas, "ESCOLHA A BOLINHA", arenaWidth * 0.5f,
@@ -994,7 +1024,10 @@ public final class BrickBreakerView extends View implements Choreographer.FrameC
 
         if (action == MotionEvent.ACTION_UP) {
             if (state == GameState.MENU_SELECTION) {
-                if (dvdSkinBounds.contains(touchX, touchY)) {
+                if (menuBackBounds.contains(touchX, touchY)) {
+                    exitToCatalog();
+                    return true;
+                } else if (dvdSkinBounds.contains(touchX, touchY)) {
                     selectedBallSkin = 0;
                     preferences.edit().putInt(PREF_BALL_SKIN, selectedBallSkin).apply();
                 } else if (cdSkinBounds.contains(touchX, touchY)) {
