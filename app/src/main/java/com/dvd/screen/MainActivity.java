@@ -235,6 +235,7 @@ public final class MainActivity extends Activity {
         }
         brickBreakerVisible = true;
         cancelUnlockCheck();
+        brickBreakerView.prepareForEntry();
         dvdView.lockAnimation();
         dvdView.setVisibility(View.GONE);
         brickBreakerView.setVisibility(View.VISIBLE);

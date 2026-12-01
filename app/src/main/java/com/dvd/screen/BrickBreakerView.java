@@ -12,7 +12,6 @@ import android.media.AudioAttributes;
 import android.media.SoundPool;
 import android.view.Choreographer;
 import android.view.MotionEvent;
-import android.view.SoundEffectConstants;
 import android.view.View;
 
 import java.util.ArrayList;
@@ -117,8 +116,6 @@ public final class BrickBreakerView extends View implements Choreographer.FrameC
     private int soundSampleId;
     private boolean soundLoaded;
 
-    private final Runnable noOp = () -> { };
-
     public BrickBreakerView(Context context) {
         super(context);
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
@@ -138,6 +135,22 @@ public final class BrickBreakerView extends View implements Choreographer.FrameC
 
     public void setOnExitListener(OnExitListener listener) {
         exitListener = listener;
+    }
+
+    /** Reopen the selection screen when the user chooses this minigame from the catalog. */
+    public void prepareForEntry() {
+        stopFrameLoop();
+        active = false;
+        state = GameState.MENU_SELECTION;
+        score = 0;
+        level = 1;
+        livesRemaining = 4;
+        blocksBrokenThisGame = 0;
+        particles.clear();
+        highScore = Math.max(0, preferences.getInt(PREF_HIGH_SCORE, 0));
+        totalBlocksBroken = Math.max(0, preferences.getInt(PREF_TOTAL_BLOCKS, 0));
+        totalDeaths = Math.max(0, preferences.getInt(PREF_TOTAL_DEATHS, 0));
+        invalidate();
     }
 
     public GameState getGameState() {
@@ -1022,7 +1035,6 @@ public final class BrickBreakerView extends View implements Choreographer.FrameC
     @Override
     public boolean performClick() {
         super.performClick();
-        playSoundEffect(SoundEffectConstants.CLICK);
         return true;
     }
 
