@@ -2622,6 +2622,7 @@ public final class DvdBounceView extends View {
             touchColorCandidate = false;
             pendingLogoPress = false;
             variablesScrollTouchActive = variablesPanelOpen
+                    && variablesCategory != VARIABLES_CATEGORY_ORIGINALS
                     && variablesGridBounds.contains(touchX, touchY);
             variablesScrollMoved = false;
             variablesScrollStartY = touchY;
