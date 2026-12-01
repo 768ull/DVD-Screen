@@ -2435,7 +2435,7 @@ public final class DvdBounceView extends View {
                 panelBounds.left + dp(12f), panelBounds.top + dp(40f), uiPaint);
 
         drawSettingsRow(canvas, 0, "Módulos", "Escolher motor de animação", "›");
-        drawSettingsRow(canvas, 1, "Variáveis", "Aparência da logo", "›");
+        drawSettingsRow(canvas, 1, "Skins", "Aparência da logo", "›");
         drawSettingsRow(canvas, 2, "Pontuação padrão", "Ver colisões", String.valueOf(score));
         drawSettingsRow(canvas, 3, "Efeito sonoro",
                 soundEnabled ? "Som ativado" : "Som desativado", "");
@@ -2711,7 +2711,7 @@ public final class DvdBounceView extends View {
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         uiPaint.setTextSize(dp(14f));
         uiPaint.setColor(Color.WHITE);
-        canvas.drawText("Variáveis", panelBounds.left + dp(12f),
+        canvas.drawText("Skins", panelBounds.left + dp(12f),
                 panelBounds.top + dp(28f), uiPaint);
 
         String selectedDescription;
