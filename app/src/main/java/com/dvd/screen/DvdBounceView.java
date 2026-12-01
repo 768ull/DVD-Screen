@@ -1476,8 +1476,46 @@ public final class DvdBounceView extends View {
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[2],
                 "▰", "Torre CD/DVD", "Empilhe sem derrubar");
         drawMiniGameCatalogCard(canvas, miniGameMenuCards[3],
-                "💿📀", "Dama", "Duas pessoas • 8×8");
+                "LAYERED_DISC", "Dama", "P1/P2 ou CPU • 8×8");
         drawMiniGameActionButton(canvas, miniGameMenuCloseBounds, "FECHAR", false);
+    }
+
+    private void drawLayeredDiscCatalogIcon(Canvas canvas, float centerX, float centerY) {
+        // One compact side-profile disc with two visibly divided material layers:
+        // the cool silver/cyan layer represents CD and the warm gold layer DVD.
+        RectF disc = new RectF(
+                centerX - dp(9f), centerY - dp(5f),
+                centerX + dp(9f), centerY + dp(5f));
+        int save = canvas.save();
+        canvas.clipRoundRect(disc, dp(2.5f), dp(2.5f));
+
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setColor(Color.rgb(205, 232, 242));
+        canvas.drawRect(disc.left, disc.top, disc.right,
+                centerY, uiPaint);
+        uiPaint.setColor(Color.rgb(197, 150, 78));
+        canvas.drawRect(disc.left, centerY, disc.right,
+                disc.bottom, uiPaint);
+
+        // Thin split line keeps the two layers distinct even at small sizes.
+        uiPaint.setColor(Color.rgb(65, 83, 101));
+        canvas.drawRect(disc.left, centerY - dp(0.45f),
+                disc.right, centerY + dp(0.45f), uiPaint);
+        canvas.restoreToCount(save);
+
+        uiPaint.setStyle(Paint.Style.STROKE);
+        uiPaint.setStrokeWidth(dp(0.9f));
+        uiPaint.setColor(Color.rgb(185, 213, 232));
+        canvas.drawRoundRect(disc, dp(2.5f), dp(2.5f), uiPaint);
+
+        // A tiny central recess is shown from the side, not as a face-on disc.
+        uiPaint.setStrokeWidth(dp(1.2f));
+        uiPaint.setStrokeCap(Paint.Cap.ROUND);
+        uiPaint.setColor(Color.rgb(35, 48, 62));
+        canvas.drawLine(centerX - dp(1.7f), centerY - dp(0.7f),
+                centerX + dp(1.7f), centerY - dp(0.7f), uiPaint);
+        uiPaint.setStrokeCap(Paint.Cap.BUTT);
+        uiPaint.setStyle(Paint.Style.FILL);
     }
 
     private void drawMiniGameCatalogCard(Canvas canvas, RectF bounds,
@@ -1496,10 +1534,14 @@ public final class DvdBounceView extends View {
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         uiPaint.setTextSize(Math.min(dp(16f), bounds.height() * 0.40f));
         uiPaint.setColor(Color.WHITE);
-        Paint.FontMetrics iconMetrics = uiPaint.getFontMetrics();
-        float iconBaseline = bounds.centerY()
-                - (iconMetrics.ascent + iconMetrics.descent) * 0.5f;
-        canvas.drawText(icon, iconCenterX, iconBaseline, uiPaint);
+        if ("LAYERED_DISC".equals(icon)) {
+            drawLayeredDiscCatalogIcon(canvas, iconCenterX, bounds.centerY());
+        } else {
+            Paint.FontMetrics iconMetrics = uiPaint.getFontMetrics();
+            float iconBaseline = bounds.centerY()
+                    - (iconMetrics.ascent + iconMetrics.descent) * 0.5f;
+            canvas.drawText(icon, iconCenterX, iconBaseline, uiPaint);
+        }
 
         float textLeft = bounds.left + dp(26f);
         float textWidth = Math.max(dp(30f), bounds.right - textLeft - dp(6f));
