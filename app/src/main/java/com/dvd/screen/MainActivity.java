@@ -600,7 +600,7 @@ public final class MainActivity extends Activity {
 
 
     private void showClassicArcade() {
-        startActivity(new Intent(this, com.dvd.screen.arcade.ui.Main.class));
+        startActivity(new Intent(this, NativeArcadeActivity.class));
     }
 
     private void showBrickBreaker() {
