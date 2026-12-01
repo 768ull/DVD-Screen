@@ -448,8 +448,8 @@ public final class MainActivity extends Activity {
 
     private static java.util.List<String> safeArchiveSegments(String path) {
         if (path == null || path.isEmpty()) return null;
-        String normalized = path.replace('\\\\', '/');
-        if (normalized.startsWith("/") || normalized.indexOf('\\0') >= 0) return null;
+        String normalized = path.replace('\\', '/');
+        if (normalized.startsWith("/") || normalized.indexOf('\0') >= 0) return null;
         java.util.ArrayList<String> result = new java.util.ArrayList<>();
         for (String segment : normalized.split("/")) {
             if (segment.isEmpty() || ".".equals(segment)) continue;
@@ -471,6 +471,7 @@ public final class MainActivity extends Activity {
         }
         return result;
     }
+
     private static String joinSegments(java.util.List<String> segments, int count) {
         StringBuilder result = new StringBuilder();
         for (int i = 0; i < count; i++) {
