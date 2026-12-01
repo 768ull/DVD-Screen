@@ -17,6 +17,13 @@ android {
         targetSdk 35
         versionCode requestedVersionCode
         versionName requestedVersionName
+
+        // DVD-Screen's release APK is optimized for the user's ARM64 Android
+        // phone. Exclude unused x86/x86_64 and 32-bit native copies of FFmpeg,
+        // libarchive and LiteRT-LM to reduce download size and install storage.
+        ndk {
+            abiFilters "arm64-v8a"
+        }
     }
 
     buildTypes {
