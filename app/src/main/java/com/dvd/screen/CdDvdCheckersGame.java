@@ -38,6 +38,8 @@ final class CdDvdCheckersGame {
     private final RectF boardBounds = new RectF();
     private final RectF backBounds = new RectF();
     private final RectF restartBounds = new RectF();
+    private final RectF twoPlayerModeBounds = new RectF();
+    private final RectF machineModeBounds = new RectF();
 
     private float density = 1f;
     private float viewWidth;
@@ -53,6 +55,8 @@ final class CdDvdCheckersGame {
     private int winner;
     private boolean forcedCaptureChain;
     private boolean gameOver;
+    private boolean modeChosen;
+    private boolean versusMachine;
 
     private final ArrayList<Move> selectedMoves = new ArrayList<>();
 
@@ -82,6 +86,22 @@ final class CdDvdCheckersGame {
         restartBounds.set(viewWidth - dp(78f), dp(8f),
                 viewWidth - dp(9f), dp(37f));
 
+        float modeWidth = Math.min(dp(250f), viewWidth - dp(32f));
+        float modeHeight = dp(44f);
+        float modeCenterY = viewHeight * 0.5f;
+        twoPlayerModeBounds.set(
+                (viewWidth - modeWidth) * 0.5f,
+                modeCenterY - modeHeight - dp(7f),
+                (viewWidth + modeWidth) * 0.5f,
+                modeCenterY - dp(7f));
+        machineModeBounds.set(
+                (viewWidth - modeWidth) * 0.5f,
+                modeCenterY + dp(7f),
+                (viewWidth + modeWidth) * 0.5f,
+                modeCenterY + modeHeight + dp(7f));
+
+        modeChosen = false;
+        versusMachine = false;
         resetBoard();
     }
 
@@ -89,11 +109,24 @@ final class CdDvdCheckersGame {
         if (backBounds.contains(x, y)) {
             return ACTION_BACK;
         }
+        if (!modeChosen) {
+            if (twoPlayerModeBounds.contains(x, y)) {
+                versusMachine = false;
+                modeChosen = true;
+                resetBoard();
+            } else if (machineModeBounds.contains(x, y)) {
+                versusMachine = true;
+                modeChosen = true;
+                resetBoard();
+            }
+            return ACTION_NONE;
+        }
         if (restartBounds.contains(x, y)) {
             resetBoard();
             return ACTION_NONE;
         }
-        if (gameOver || !boardBounds.contains(x, y)) {
+        if (gameOver || (versusMachine && currentPlayer == DVD_PLAYER)
+                || !boardBounds.contains(x, y)) {
             return ACTION_NONE;
         }
 
@@ -208,6 +241,114 @@ final class CdDvdCheckersGame {
         if (countPieces(currentPlayer) == 0 || !hasAnyMove(currentPlayer)) {
             winner = currentPlayer == CD_PLAYER ? DVD_PLAYER : CD_PLAYER;
             gameOver = true;
+            return;
+        }
+
+        // In machine mode the DVD side is controlled by the built-in CPU.
+        // It completes the whole turn, including forced multiple captures.
+        if (versusMachine && currentPlayer == DVD_PLAYER) {
+            runComputerTurn();
+        }
+    }
+
+    private void runComputerTurn() {
+        int safety = 0;
+        while (!gameOver && currentPlayer == DVD_PLAYER && safety++ < 24) {
+            ArrayList<Move> legalMoves = getAllLegalMoves(DVD_PLAYER);
+            if (legalMoves.isEmpty()) {
+                winner = CD_PLAYER;
+                gameOver = true;
+                return;
+            }
+
+            Move move = chooseComputerMove(legalMoves);
+            int movingRow = move.toRow;
+            int movingColumn = move.toColumn;
+            boolean captured = move.capturedRow >= 0;
+            applyMoveToBoard(move);
+
+            int chainSafety = 0;
+            while (captured && chainSafety++ < 12) {
+                ArrayList<Move> followUps = getMovesForPiece(
+                        movingRow, movingColumn, true);
+                if (followUps.isEmpty()) {
+                    break;
+                }
+                Move next = chooseComputerMove(followUps);
+                movingRow = next.toRow;
+                movingColumn = next.toColumn;
+                applyMoveToBoard(next);
+                captured = next.capturedRow >= 0;
+            }
+
+            clearSelection();
+            forcedCaptureChain = false;
+            currentPlayer = CD_PLAYER;
+            if (countPieces(CD_PLAYER) == 0 || !hasAnyMove(CD_PLAYER)) {
+                winner = DVD_PLAYER;
+                gameOver = true;
+            }
+        }
+    }
+
+    private ArrayList<Move> getAllLegalMoves(int player) {
+        ArrayList<Move> moves = new ArrayList<>();
+        boolean capturesOnly = hasAnyCapture(player);
+        for (int row = 0; row < 8; row++) {
+            for (int column = 0; column < 8; column++) {
+                if (ownerOf(board[row][column]) == player) {
+                    moves.addAll(getMovesForPiece(row, column, capturesOnly));
+                }
+            }
+        }
+        return moves;
+    }
+
+    private Move chooseComputerMove(List<Move> moves) {
+        Move bestMove = moves.get(0);
+        int bestScore = Integer.MIN_VALUE;
+        for (Move move : moves) {
+            int piece = board[move.fromRow][move.fromColumn];
+            int score = 0;
+
+            if (move.capturedRow >= 0) {
+                int capturedPiece = board[move.capturedRow][move.capturedColumn];
+                score += isKing(capturedPiece) ? 260 : 220;
+            }
+            if (piece == DVD_MAN && move.toRow == 7) {
+                score += 180;
+            } else if (piece == DVD_MAN) {
+                score += move.toRow * 5;
+            }
+            if (isKing(piece)) {
+                score += 18;
+            }
+
+            int centerDistance = Math.abs(3 - move.toColumn)
+                    + Math.abs(3 - move.toRow);
+            score += 12 - centerDistance * 2;
+            score += (move.toRow * 3 + move.toColumn * 5
+                    + move.fromRow + move.fromColumn) % 7;
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestMove = move;
+            }
+        }
+        return bestMove;
+    }
+
+    private void applyMoveToBoard(Move move) {
+        int piece = board[move.fromRow][move.fromColumn];
+        board[move.fromRow][move.fromColumn] = EMPTY;
+        board[move.toRow][move.toColumn] = piece;
+        if (move.capturedRow >= 0) {
+            board[move.capturedRow][move.capturedColumn] = EMPTY;
+        }
+        if (piece == CD_MAN && move.toRow == 0) {
+            board[move.toRow][move.toColumn] = CD_KING;
+        } else if (piece == DVD_MAN && move.toRow == 7) {
+            board[move.toRow][move.toColumn] = DVD_KING;
         }
     }
 
@@ -353,10 +494,21 @@ final class CdDvdCheckersGame {
     void draw(Canvas canvas, int width, int height, float screenDensity) {
         if (viewWidth != width || viewHeight != height
                 || Math.abs(density - screenDensity) > 0.01f) {
+            boolean hadMode = modeChosen;
+            boolean wasCpu = versusMachine;
             start(width, height, screenDensity);
+            if (hadMode) {
+                modeChosen = true;
+                versusMachine = wasCpu;
+                resetBoard();
+            }
         }
 
         canvas.drawColor(Color.rgb(5, 10, 18));
+        if (!modeChosen) {
+            drawModeSelection(canvas);
+            return;
+        }
 
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.argb(220, 10, 19, 31));
@@ -378,8 +530,9 @@ final class CdDvdCheckersGame {
                 backBounds.centerY() + dp(3.5f), textPaint);
 
         textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setTextSize(dp(13f));
-        canvas.drawText("DAMA", viewWidth * 0.5f, dp(22f), textPaint);
+        textPaint.setTextSize(dp(11f));
+        canvas.drawText(versusMachine ? "DAMA • CONTRA MÁQUINA" : "DAMA • P1 vs P2",
+                viewWidth * 0.5f, dp(22f), textPaint);
 
         paint.setColor(Color.rgb(27, 45, 64));
         canvas.drawRoundRect(restartBounds, dp(7f), dp(7f), paint);
@@ -398,6 +551,71 @@ final class CdDvdCheckersGame {
         if (gameOver) {
             drawWinnerOverlay(canvas);
         }
+    }
+
+    private void drawModeSelection(Canvas canvas) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.argb(225, 12, 23, 37));
+        float cardWidth = Math.min(viewWidth - dp(24f), dp(420f));
+        float cardHeight = Math.min(viewHeight - dp(24f), dp(240f));
+        RectF card = new RectF(
+                (viewWidth - cardWidth) * 0.5f,
+                (viewHeight - cardHeight) * 0.5f,
+                (viewWidth + cardWidth) * 0.5f,
+                (viewHeight + cardHeight) * 0.5f);
+        canvas.drawRoundRect(card, dp(14f), dp(14f), paint);
+
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(1.2f));
+        paint.setColor(Color.rgb(53, 105, 151));
+        canvas.drawRoundRect(card, dp(14f), dp(14f), paint);
+        paint.setStyle(Paint.Style.FILL);
+
+        paint.setColor(Color.rgb(27, 45, 64));
+        canvas.drawRoundRect(backBounds, dp(7f), dp(7f), paint);
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        textPaint.setTextSize(dp(9f));
+        textPaint.setColor(Color.WHITE);
+        canvas.drawText("‹ MENU", backBounds.centerX(),
+                backBounds.centerY() + dp(3f), textPaint);
+
+        textPaint.setTextSize(dp(18f));
+        canvas.drawText("JOGO DE DAMA", card.centerX(),
+                card.top + dp(34f), textPaint);
+        textPaint.setTextSize(dp(9f));
+        textPaint.setColor(Color.rgb(174, 196, 218));
+        canvas.drawText("Escolha como deseja jogar",
+                card.centerX(), card.top + dp(52f), textPaint);
+
+        drawModeButton(canvas, twoPlayerModeBounds,
+                "P1 💿  vs  P2 📀", "Dois jogadores no mesmo aparelho");
+        drawModeButton(canvas, machineModeBounds,
+                "P1 💿  vs  MÁQUINA", "Enfrente o computador");
+    }
+
+    private void drawModeButton(Canvas canvas, RectF bounds,
+                                String title, String subtitle) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.rgb(25, 54, 79));
+        canvas.drawRoundRect(bounds, dp(9f), dp(9f), paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(1f));
+        paint.setColor(Color.rgb(61, 132, 190));
+        canvas.drawRoundRect(bounds, dp(9f), dp(9f), paint);
+        paint.setStyle(Paint.Style.FILL);
+
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        textPaint.setTextSize(dp(11f));
+        textPaint.setColor(Color.WHITE);
+        canvas.drawText(title, bounds.centerX(),
+                bounds.centerY() - dp(2f), textPaint);
+        textPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        textPaint.setTextSize(dp(7.5f));
+        textPaint.setColor(Color.rgb(174, 201, 225));
+        canvas.drawText(subtitle, bounds.centerX(),
+                bounds.centerY() + dp(12f), textPaint);
     }
 
     private void drawBoard(Canvas canvas) {
@@ -489,8 +707,12 @@ final class CdDvdCheckersGame {
         }
 
         textPaint.setColor(Color.WHITE);
-        String turn = currentPlayer == CD_PLAYER
-                ? "VEZ DO CD 💿" : "VEZ DO DVD 📀";
+        String turn;
+        if (currentPlayer == CD_PLAYER) {
+            turn = "VEZ DO P1 • CD 💿";
+        } else {
+            turn = versusMachine ? "VEZ DA MÁQUINA • DVD 📀" : "VEZ DO P2 • DVD 📀";
+        }
         canvas.drawText(turn, viewWidth * 0.5f,
                 boardBounds.bottom + dp(15f), textPaint);
 
@@ -530,7 +752,12 @@ final class CdDvdCheckersGame {
         textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         textPaint.setTextSize(dp(15f));
         textPaint.setColor(Color.WHITE);
-        String winText = winner == CD_PLAYER ? "💿 CD VENCEU!" : "📀 DVD VENCEU!";
+        String winText;
+        if (winner == CD_PLAYER) {
+            winText = versusMachine ? "P1 💿 VENCEU!" : "P1 • CD 💿 VENCEU!";
+        } else {
+            winText = versusMachine ? "MÁQUINA 📀 VENCEU!" : "P2 • DVD 📀 VENCEU!";
+        }
         canvas.drawText(winText, card.centerX(), card.top + dp(36f), textPaint);
         textPaint.setTextSize(dp(9f));
         textPaint.setColor(Color.rgb(188, 207, 226));
