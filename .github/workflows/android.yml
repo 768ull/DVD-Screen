@@ -25,16 +25,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Checkout classic mini-games source (GPLv3+)
-        uses: actions/checkout@v4
-        with:
-          repository: TobiasBielefeld/Simple-Brick-Games
-          ref: 160cd8d0cee6bba8fad3de27c59ccdfc6d57e14d
-          path: .third_party/Simple-Brick-Games
-
-      - name: Integrate DVD/CD-themed classic arcade
-        run: bash scripts/import-classic-arcade.sh .third_party/Simple-Brick-Games
-
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
