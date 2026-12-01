@@ -79,14 +79,115 @@ public final class DvdBounceView extends View {
     private static final int SKIN_LETTER_COUNT = 26;
     private static final int SKIN_NUMBER_BASE = SKIN_LETTER_BASE + SKIN_LETTER_COUNT;
     private static final int SKIN_NUMBER_COUNT = 100;
+    private static final String[] VARIABLE_SYMBOLS = {
+            "@",
+            "#",
+            "№",
+            "$",
+            "_",
+            "&",
+            "-",
+            "—",
+            "–",
+            "·",
+            "+",
+            "±",
+            "(",
+            ")",
+            "/",
+            "*",
+            "★",
+            "†",
+            "‡",
+            "\"",
+            "“",
+            "„",
+            "”",
+            "«",
+            "»",
+            "'",
+            "‚",
+            "‘",
+            "’",
+            "‹",
+            "›",
+            ":",
+            ";",
+            "!",
+            "¡",
+            "?",
+            "¿",
+            "‽",
+            ",",
+            ".",
+            "…",
+            "~",
+            "`",
+            "|",
+            "•",
+            "♣",
+            "♠",
+            "♪",
+            "♥",
+            "♦",
+            "√",
+            "π",
+            "Ω",
+            "Π",
+            "μ",
+            "÷",
+            "×",
+            "§",
+            "¶",
+            "∆",
+            "£",
+            "¢",
+            "€",
+            "¥",
+            "^",
+            "←",
+            "↑",
+            "↓",
+            "→",
+            "°",
+            "′",
+            "″",
+            "=",
+            "∞",
+            "≠",
+            "≈",
+            "{",
+            "}",
+            "\\",
+            "%",
+            "‰",
+            "℅",
+            "©",
+            "®",
+            "™",
+            "✓",
+            "[",
+            "]"
+    };
     private static final int SKIN_DVD_TEXT = SKIN_NUMBER_BASE + SKIN_NUMBER_COUNT;
     private static final int SKIN_CD_TEXT = SKIN_DVD_TEXT + 1;
-    private static final int SKIN_COUNT = SKIN_CD_TEXT + 1;
+    private static final int SKIN_SYMBOL_BASE = SKIN_CD_TEXT + 1;
+    private static final int SKIN_SYMBOL_COUNT = VARIABLE_SYMBOLS.length;
+    private static final int SKIN_COUNT = SKIN_SYMBOL_BASE + SKIN_SYMBOL_COUNT;
     private static final int ORIGINAL_SELECTABLE_SKIN_COUNT = ORIGINAL_SKIN_COUNT + 2;
 
     private static final int VARIABLES_CATEGORY_ORIGINALS = 0;
     private static final int VARIABLES_CATEGORY_ALPHABET = 1;
     private static final int VARIABLES_CATEGORY_NUMBERS = 2;
+    private static final int VARIABLES_CATEGORY_SYMBOLS = 3;
+
+    private static final int MINI_GAME_MEMORY_MAX_LEVEL = 8;
+    private static final int MINI_GAME_MEMORY_MAX_PAIRS = 6;
+    private static final int MINI_GAME_MEMORY_MAX_CARDS = MINI_GAME_MEMORY_MAX_PAIRS * 2;
+    private static final String[] MINI_GAME_MEMORY_SYMBOLS = {
+            "💿", "📀", "💾", "★", "†", "‡", "«", "Ω", "π", "♠",
+            "♥", "♦", "♣", "♪", "√", "∞", "✓", "©", "™", "€"
+    };
 
     private static final float LOGO_ASPECT_RATIO = 263f / 117f;
     private static final float ALT_ASPECT_RATIO = 263f / 145f;
@@ -163,10 +264,8 @@ public final class DvdBounceView extends View {
     private final RectF[] miniGameMenuCards = {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
-    private final RectF[] miniGameMemoryCells = {
-            new RectF(), new RectF(), new RectF(),
-            new RectF(), new RectF(), new RectF()
-    };
+    private final RectF[] miniGameMemoryCells =
+            createRectArray(MINI_GAME_MEMORY_MAX_CARDS);
     private final RectF miniGameTwoPlayerBounds = new RectF();
     private final RectF miniGameCpuBounds = new RectF();
     private final RectF miniGameNewRoundBounds = new RectF();
@@ -184,11 +283,12 @@ public final class DvdBounceView extends View {
             new RectF(), new RectF()
     };
     private final RectF[] variablesCategoryBounds = {
-            new RectF(), new RectF(), new RectF()
+            new RectF(), new RectF(), new RectF(), new RectF()
     };
     private final RectF variablesGridBounds = new RectF();
     private final RectF[] variableLetterBounds = createRectArray(SKIN_LETTER_COUNT);
     private final RectF[] variableNumberBounds = createRectArray(SKIN_NUMBER_COUNT);
+    private final RectF[] variableSymbolBounds = createRectArray(SKIN_SYMBOL_COUNT);
     private final RectF[] settingsOptionBounds = {
             new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
@@ -241,12 +341,17 @@ public final class DvdBounceView extends View {
     private final int[] miniGameWinningLine = {-1, -1, -1};
     private int miniGameCdWins;
     private int miniGameDvdWins;
-    private final int[] miniGameMemoryBoard = {0, 0, 1, 1, 2, 2};
-    private final boolean[] miniGameMemoryMatched = new boolean[6];
+    private final int[] miniGameMemoryBoard =
+            new int[MINI_GAME_MEMORY_MAX_CARDS];
+    private final boolean[] miniGameMemoryMatched =
+            new boolean[MINI_GAME_MEMORY_MAX_CARDS];
     private int miniGameMemoryFirst = -1;
     private int miniGameMemorySecond = -1;
     private int miniGameMemoryMoves;
     private int miniGameMemoryPairs;
+    private int miniGameMemoryLevel = 1;
+    private int miniGameMemoryBestLevel = 1;
+    private int miniGameMemoryTotalPairs = 3;
     private boolean miniGameMemoryLocked;
     private int miniGameMemoryToken;
     private boolean settingsPanelOpen;
@@ -326,6 +431,9 @@ public final class DvdBounceView extends View {
                 context.getSharedPreferences("dvd_screen_settings", Context.MODE_PRIVATE);
         miniGameCdWins = Math.max(0, gamePreferences.getInt("mini_game_cd_wins", 0));
         miniGameDvdWins = Math.max(0, gamePreferences.getInt("mini_game_dvd_wins", 0));
+        miniGameMemoryBestLevel = clamp(gamePreferences.getInt(
+                "mini_game_memory_best_level", 1), 1, MINI_GAME_MEMORY_MAX_LEVEL);
+        miniGameMemoryLevel = miniGameMemoryBestLevel;
 
         logoTextPaint.setColor(logoColor);
         logoTextPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -525,9 +633,14 @@ public final class DvdBounceView extends View {
         return requestedSkin == SKIN_DVD_TEXT || requestedSkin == SKIN_CD_TEXT;
     }
 
+    private boolean isSymbolSkin(int requestedSkin) {
+        return requestedSkin >= SKIN_SYMBOL_BASE
+                && requestedSkin < SKIN_SYMBOL_BASE + SKIN_SYMBOL_COUNT;
+    }
+
     private boolean isTextSkin(int requestedSkin) {
         return isLetterSkin(requestedSkin) || isNumberSkin(requestedSkin)
-                || isNamedTextSkin(requestedSkin);
+                || isNamedTextSkin(requestedSkin) || isSymbolSkin(requestedSkin);
     }
 
     private String textSkinValue(int requestedSkin) {
@@ -536,6 +649,9 @@ public final class DvdBounceView extends View {
         }
         if (requestedSkin == SKIN_CD_TEXT) {
             return "CD";
+        }
+        if (isSymbolSkin(requestedSkin)) {
+            return VARIABLE_SYMBOLS[requestedSkin - SKIN_SYMBOL_BASE];
         }
         if (isLetterSkin(requestedSkin)) {
             return String.valueOf((char) ('A' + requestedSkin - SKIN_LETTER_BASE));
@@ -553,11 +669,19 @@ public final class DvdBounceView extends View {
         if (requestedSkin == SKIN_CD_TEXT) {
             return Color.rgb(239, 194, 77);
         }
-        int index = isLetterSkin(requestedSkin)
-                ? requestedSkin - SKIN_LETTER_BASE
-                : requestedSkin - SKIN_NUMBER_BASE;
-        float hue = (index * 137.50776f
-                + (isLetterSkin(requestedSkin) ? 205f : 24f)) % 360f;
+        int index;
+        float hueOffset;
+        if (isLetterSkin(requestedSkin)) {
+            index = requestedSkin - SKIN_LETTER_BASE;
+            hueOffset = 205f;
+        } else if (isNumberSkin(requestedSkin)) {
+            index = requestedSkin - SKIN_NUMBER_BASE;
+            hueOffset = 24f;
+        } else {
+            index = requestedSkin - SKIN_SYMBOL_BASE;
+            hueOffset = 285f;
+        }
+        float hue = (index * 137.50776f + hueOffset) % 360f;
         return Color.HSVToColor(new float[] {hue, 0.86f, 1f});
     }
 
@@ -727,8 +851,8 @@ public final class DvdBounceView extends View {
         float right = panelBounds.right - dp(10f);
         float tabTop = panelBounds.top + dp(48f);
         float tabHeight = dp(23f);
-        float tabGap = dp(5f);
-        float tabWidth = (right - left - tabGap * 2f) / 3f;
+        float tabGap = dp(4f);
+        float tabWidth = (right - left - tabGap * 3f) / 4f;
 
         for (int i = 0; i < variablesCategoryBounds.length; i++) {
             float x1 = left + i * (tabWidth + tabGap);
@@ -758,9 +882,7 @@ public final class DvdBounceView extends View {
             optionBounds[i].set(x1, y1, x1 + originalWidth, y1 + originalHeight);
         }
 
-        // Only the active category controls the shared scroll position.
-        // Laying out the shorter alphabet grid while Numbers is selected used
-        // to clamp the 1-100 list back to the alphabet's much smaller range.
+        // Clamp the scroll offset against the active list only.
         if (variablesCategory == VARIABLES_CATEGORY_ALPHABET) {
             variablesScrollOffset = clamp(variablesScrollOffset, 0f,
                     variableGridMaxScroll(SKIN_LETTER_COUNT));
@@ -771,9 +893,22 @@ public final class DvdBounceView extends View {
                     variableGridMaxScroll(SKIN_NUMBER_COUNT));
             layoutVariableSymbolCells(variableNumberBounds, SKIN_NUMBER_COUNT,
                     variablesScrollOffset);
+        } else if (variablesCategory == VARIABLES_CATEGORY_SYMBOLS) {
+            variablesScrollOffset = clamp(variablesScrollOffset, 0f,
+                    variableGridMaxScroll(SKIN_SYMBOL_COUNT));
+            layoutVariableSymbolCells(variableSymbolBounds, SKIN_SYMBOL_COUNT,
+                    variablesScrollOffset);
         } else {
             variablesScrollOffset = 0f;
         }
+    }
+
+    private int miniGameMemoryCardCount() {
+        return miniGameMemoryTotalPairs * 2;
+    }
+
+    private int miniGameMemoryGridColumns() {
+        return miniGameMemoryTotalPairs <= 3 ? 3 : 4;
     }
 
     private void layoutVariableSymbolCells(RectF[] cells, int count, float scrollOffset) {
@@ -910,18 +1045,22 @@ public final class DvdBounceView extends View {
         float memoryLeft = left;
         float memoryTop = centerY - memoryHeight * 0.5f;
         float memoryGap = dp(4f);
-        float memoryCellWidth = (memoryWidth - memoryGap * 2f) / 3f;
-        float memoryCellHeight = (memoryHeight - memoryGap) * 0.5f;
+        int memoryColumns = miniGameMemoryGridColumns();
+        int memoryRows = (miniGameMemoryCardCount() + memoryColumns - 1) / memoryColumns;
+        float memoryCellWidth = (memoryWidth - memoryGap * (memoryColumns - 1))
+                / memoryColumns;
+        float memoryCellHeight = (memoryHeight - memoryGap * (memoryRows - 1))
+                / memoryRows;
         for (int i = 0; i < miniGameMemoryCells.length; i++) {
-            int row = i / 3;
-            int column = i % 3;
+            int row = i / memoryColumns;
+            int column = i % memoryColumns;
             float x1 = memoryLeft + column * (memoryCellWidth + memoryGap);
             float y1 = memoryTop + row * (memoryCellHeight + memoryGap);
             miniGameMemoryCells[i].set(
                     x1, y1, x1 + memoryCellWidth, y1 + memoryCellHeight);
         }
 
-        float memoryControlsLeft = miniGameMemoryCells[2].right + dp(10f);
+        float memoryControlsLeft = miniGameMemoryCells[memoryColumns - 1].right + dp(10f);
         float memoryControlsRight = right;
         float memoryActionBottom = miniGamePanelBounds.bottom - dp(6f);
         float memoryActionHeight = Math.min(dp(24f), Math.max(dp(17f),
@@ -1216,10 +1355,18 @@ public final class DvdBounceView extends View {
             canvas.drawText(value, renderX + logoWidth * 0.5f, wordBaseline, logoTextPaint);
             return;
         }
-        float sizeFactor = value.length() >= 3 ? 0.53f
-                : (value.length() == 2 ? 0.70f : 0.88f);
-        logoTextPaint.setTextSize(Math.min(logoWidth * sizeFactor,
-                logoHeight * sizeFactor));
+        if (isSymbolSkin(skin)) {
+            logoTextPaint.setTextSize(100f);
+            float measuredWidth = Math.max(1f, logoTextPaint.measureText(value));
+            float widthLimitedSize = logoWidth * 0.78f * 100f / measuredWidth;
+            logoTextPaint.setTextSize(Math.min(logoHeight * 0.82f, widthLimitedSize));
+        } else {
+            int characterCount = value.codePointCount(0, value.length());
+            float sizeFactor = characterCount >= 3 ? 0.53f
+                    : (characterCount == 2 ? 0.70f : 0.88f);
+            logoTextPaint.setTextSize(Math.min(logoWidth * sizeFactor,
+                    logoHeight * sizeFactor));
+        }
         logoTextPaint.setStyle(Paint.Style.FILL);
         logoTextPaint.setColor(logoColor);
 
@@ -1895,72 +2042,75 @@ public final class DvdBounceView extends View {
 
     private void drawMemoryGamePanel(Canvas canvas) {
         drawMiniGamePanelBackground(canvas);
-        float controlsLeft = miniGameMemoryCells[2].right + dp(12f);
+        float controlsLeft = miniGameMemoryCells[miniGameMemoryGridColumns() - 1].right
+                + dp(10f);
         float controlsRight = miniGamePanelBounds.right - dp(12f);
-        float controlsWidth = Math.max(dp(45f), controlsRight - controlsLeft);
+        float controlsWidth = Math.max(dp(36f), controlsRight - controlsLeft);
 
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.LEFT);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(Math.min(dp(16f), Math.max(dp(11f), controlsWidth * 0.14f)));
+        uiPaint.setTextSize(Math.min(dp(15f), Math.max(dp(10f), controlsWidth * 0.14f)));
         uiPaint.setColor(Color.WHITE);
         canvas.drawText(fitMiniGameText("MEMÓRIA", controlsWidth),
                 controlsLeft, miniGamePanelBounds.top + dp(20f), uiPaint);
 
-        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(10f));
+        uiPaint.setTextSize(dp(8f));
         uiPaint.setColor(Color.rgb(220, 228, 239));
-        canvas.drawText("Jogadas: " + miniGameMemoryMoves,
-                controlsLeft, miniGamePanelBounds.top + dp(38f), uiPaint);
-        canvas.drawText("Pares: " + miniGameMemoryPairs + "/3",
-                controlsLeft, miniGamePanelBounds.top + dp(52f), uiPaint);
+        canvas.drawText(fitMiniGameText("Fase " + miniGameMemoryLevel + "/"
+                        + MINI_GAME_MEMORY_MAX_LEVEL, controlsWidth),
+                controlsLeft, miniGamePanelBounds.top + dp(35f), uiPaint);
+        uiPaint.setColor(Color.rgb(172, 194, 216));
+        canvas.drawText(fitMiniGameText("Jogadas: " + miniGameMemoryMoves, controlsWidth),
+                controlsLeft, miniGamePanelBounds.top + dp(48f), uiPaint);
+        canvas.drawText(fitMiniGameText("Pares: " + miniGameMemoryPairs + "/"
+                        + miniGameMemoryTotalPairs, controlsWidth),
+                controlsLeft, miniGamePanelBounds.top + dp(61f), uiPaint);
 
         uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(9f));
+        uiPaint.setTextSize(dp(8f));
         uiPaint.setColor(Color.rgb(166, 178, 194));
-        String memoryStatus = miniGameMemoryPairs == 3
-                ? "Todos os pares encontrados!"
-                : "Encontre os discos iguais";
+        String memoryStatus = miniGameMemoryPairs == miniGameMemoryTotalPairs
+                ? (miniGameMemoryLevel == MINI_GAME_MEMORY_MAX_LEVEL
+                ? "Todas as fases concluídas!"
+                : "Fase concluída! Próximo nível")
+                : "Encontre os pares iguais";
         canvas.drawText(fitMiniGameText(memoryStatus, controlsWidth),
                 controlsLeft, miniGameMemoryNewRoundBounds.top - dp(5f), uiPaint);
 
-        for (int i = 0; i < miniGameMemoryCells.length; i++) {
+        for (int i = 0; i < miniGameMemoryCardCount(); i++) {
             RectF cell = miniGameMemoryCells[i];
             boolean revealed = miniGameMemoryMatched[i]
                     || i == miniGameMemoryFirst || i == miniGameMemorySecond;
             uiPaint.setStyle(Paint.Style.FILL);
             uiPaint.setColor(revealed ? Color.rgb(25, 48, 68) : ROW_COLOR);
-            canvas.drawRoundRect(cell, dp(7f), dp(7f), uiPaint);
+            canvas.drawRoundRect(cell, dp(5f), dp(5f), uiPaint);
             uiPaint.setStyle(Paint.Style.STROKE);
-            uiPaint.setStrokeWidth(revealed ? dp(1.3f) : dp(0.8f));
+            uiPaint.setStrokeWidth(revealed ? dp(1.2f) : dp(0.8f));
             uiPaint.setColor(revealed ? DVD_BLUE : Color.rgb(49, 61, 77));
-            canvas.drawRoundRect(cell, dp(7f), dp(7f), uiPaint);
+            canvas.drawRoundRect(cell, dp(5f), dp(5f), uiPaint);
 
-            String symbol;
-            if (!revealed) {
-                symbol = "?";
-            } else if (miniGameMemoryBoard[i] == 0) {
-                symbol = "💿";
-            } else if (miniGameMemoryBoard[i] == 1) {
-                symbol = "📀";
-            } else {
-                symbol = "💾";
-            }
+            String symbol = revealed
+                    ? memorySymbolForPair(miniGameMemoryBoard[i]) : "?";
             uiPaint.setStyle(Paint.Style.FILL);
             uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             uiPaint.setTextAlign(Paint.Align.CENTER);
-            uiPaint.setTextSize(Math.min(dp(24f), cell.height() * 0.68f));
+            uiPaint.setTextSize(Math.min(dp(22f), cell.height() * 0.68f));
             uiPaint.setColor(Color.WHITE);
             Paint.FontMetrics metrics = uiPaint.getFontMetrics();
             float baseline = cell.centerY() - (metrics.ascent + metrics.descent) * 0.5f;
             canvas.drawText(symbol, cell.centerX(), baseline, uiPaint);
         }
 
-        drawMiniGameActionButton(canvas, miniGameMemoryNewRoundBounds, "NOVO", true);
+        String actionLabel = miniGameMemoryPairs == miniGameMemoryTotalPairs
+                ? (miniGameMemoryLevel == MINI_GAME_MEMORY_MAX_LEVEL
+                ? "RECOMEÇAR" : "PRÓXIMO")
+                : "REINICIAR";
+        drawMiniGameActionButton(canvas, miniGameMemoryNewRoundBounds, actionLabel, true);
         drawMiniGameActionButton(canvas, miniGameMemoryBackBounds, "MENU", false);
     }
 
-    private String fitMiniGameText(String value, float maxWidth) {
+        private String fitMiniGameText(String value, float maxWidth) {
         if (maxWidth <= dp(4f)) {
             return "";
         }
@@ -2022,29 +2172,55 @@ public final class DvdBounceView extends View {
     }
 
     private void startNewMemoryGameRound() {
+        if (miniGameMemoryPairs == miniGameMemoryTotalPairs) {
+            int nextLevel = miniGameMemoryLevel >= MINI_GAME_MEMORY_MAX_LEVEL
+                    ? 1 : miniGameMemoryLevel + 1;
+            startMemoryLevel(nextLevel);
+        } else {
+            startMemoryLevel(miniGameMemoryLevel);
+        }
+    }
+
+    private int memoryPairsForLevel(int level) {
+        return Math.min(MINI_GAME_MEMORY_MAX_PAIRS, 3 + (level - 1) / 2);
+    }
+
+    private String memorySymbolForPair(int pair) {
+        int offset = Math.max(0, miniGameMemoryLevel - 1) * 2;
+        return MINI_GAME_MEMORY_SYMBOLS[(offset + pair) % MINI_GAME_MEMORY_SYMBOLS.length];
+    }
+
+    private void startMemoryLevel(int level) {
         miniGameMemoryToken++;
+        miniGameMemoryLevel = clamp(level, 1, MINI_GAME_MEMORY_MAX_LEVEL);
         miniGameMemoryFirst = -1;
         miniGameMemorySecond = -1;
         miniGameMemoryMoves = 0;
         miniGameMemoryPairs = 0;
         miniGameMemoryLocked = false;
+        miniGameMemoryTotalPairs = memoryPairsForLevel(miniGameMemoryLevel);
+        int cardCount = miniGameMemoryCardCount();
         for (int i = 0; i < miniGameMemoryMatched.length; i++) {
             miniGameMemoryMatched[i] = false;
-            miniGameMemoryBoard[i] = i / 2;
+            miniGameMemoryBoard[i] = i < cardCount ? i / 2 : -1;
         }
-        for (int i = miniGameMemoryBoard.length - 1; i > 0; i--) {
+        for (int i = cardCount - 1; i > 0; i--) {
             int j = random.nextInt(i + 1);
             int value = miniGameMemoryBoard[i];
             miniGameMemoryBoard[i] = miniGameMemoryBoard[j];
             miniGameMemoryBoard[j] = value;
         }
+        updateControlGeometry();
         invalidate();
     }
 
-    private void revealMemoryCard(int index) {
-        if (index < 0 || index >= miniGameMemoryCells.length
+
+
+        private void revealMemoryCard(int index) {
+        if (index < 0 || index >= miniGameMemoryCardCount()
                 || miniGameMemoryLocked || miniGameMemoryMatched[index]
-                || index == miniGameMemoryFirst || miniGameMemoryPairs == 3) {
+                || index == miniGameMemoryFirst
+                || miniGameMemoryPairs == miniGameMemoryTotalPairs) {
             return;
         }
         if (miniGameMemoryFirst < 0) {
@@ -2059,6 +2235,14 @@ public final class DvdBounceView extends View {
                 miniGameMemoryFirst = -1;
                 miniGameMemorySecond = -1;
                 miniGameMemoryPairs++;
+                if (miniGameMemoryPairs == miniGameMemoryTotalPairs) {
+                    miniGameMemoryBestLevel = Math.max(miniGameMemoryBestLevel,
+                            Math.min(MINI_GAME_MEMORY_MAX_LEVEL, miniGameMemoryLevel + 1));
+                    getContext().getSharedPreferences(
+                            "dvd_screen_settings", Context.MODE_PRIVATE).edit()
+                            .putInt("mini_game_memory_best_level", miniGameMemoryBestLevel)
+                            .apply();
+                }
             } else {
                 miniGameMemoryLocked = true;
                 final int token = ++miniGameMemoryToken;
@@ -2076,7 +2260,9 @@ public final class DvdBounceView extends View {
         invalidate();
     }
 
-    private void returnToMiniGameMenu() {
+
+
+        private void returnToMiniGameMenu() {
         miniGameMemoryToken++;
         miniGameMemoryFirst = -1;
         miniGameMemorySecond = -1;
@@ -2532,6 +2718,9 @@ public final class DvdBounceView extends View {
         if (isNamedTextSkin(skin)) {
             selectedDescription = "Texto " + textSkinValue(skin)
                     + " • a própria palavra quica e muda de cor";
+        } else if (isSymbolSkin(skin)) {
+            selectedDescription = "Símbolo " + textSkinValue(skin)
+                    + " • muda de cor ao bater nas paredes";
         } else if (isLetterSkin(skin)) {
             selectedDescription = "Letra " + textSkinValue(skin)
                     + " • muda de cor ao bater nas paredes";
@@ -2552,6 +2741,7 @@ public final class DvdBounceView extends View {
         drawVariablesCategoryTab(canvas, 0, "ORIGINAIS");
         drawVariablesCategoryTab(canvas, 1, "ALFABETO");
         drawVariablesCategoryTab(canvas, 2, "NÚMEROS");
+        drawVariablesCategoryTab(canvas, 3, "SÍMBOLOS");
 
         int save = canvas.save();
         canvas.clipRect(variablesGridBounds);
@@ -2563,10 +2753,15 @@ public final class DvdBounceView extends View {
                 drawVariableSymbolCell(canvas, variableLetterBounds[i],
                         SKIN_LETTER_BASE + i, label);
             }
-        } else {
+        } else if (variablesCategory == VARIABLES_CATEGORY_NUMBERS) {
             for (int i = 0; i < variableNumberBounds.length; i++) {
                 drawVariableSymbolCell(canvas, variableNumberBounds[i],
                         SKIN_NUMBER_BASE + i, String.valueOf(i + 1));
+            }
+        } else {
+            for (int i = 0; i < variableSymbolBounds.length; i++) {
+                drawVariableSymbolCell(canvas, variableSymbolBounds[i],
+                        SKIN_SYMBOL_BASE + i, VARIABLE_SYMBOLS[i]);
             }
         }
         canvas.restoreToCount(save);
@@ -2596,7 +2791,7 @@ public final class DvdBounceView extends View {
         uiPaint.setStyle(Paint.Style.FILL);
         uiPaint.setTextAlign(Paint.Align.CENTER);
         uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        uiPaint.setTextSize(dp(8f));
+        uiPaint.setTextSize(Math.min(dp(8f), bounds.width() * 0.17f));
         uiPaint.setColor(selected ? Color.WHITE : Color.rgb(174, 190, 208));
         Paint.FontMetrics metrics = uiPaint.getFontMetrics();
         float baseline = bounds.centerY() - (metrics.ascent + metrics.descent) * 0.5f;
@@ -2732,7 +2927,9 @@ public final class DvdBounceView extends View {
                 if (Math.abs(scrollDistance) > touchSlop) {
                     variablesScrollMoved = true;
                     int count = variablesCategory == VARIABLES_CATEGORY_ALPHABET
-                            ? SKIN_LETTER_COUNT : SKIN_NUMBER_COUNT;
+                            ? SKIN_LETTER_COUNT
+                            : (variablesCategory == VARIABLES_CATEGORY_NUMBERS
+                            ? SKIN_NUMBER_COUNT : SKIN_SYMBOL_COUNT);
                     variablesScrollOffset = clamp(
                             variablesScrollStartOffset + scrollDistance,
                             0f, variableGridMaxScroll(count));
@@ -2741,6 +2938,9 @@ public final class DvdBounceView extends View {
                                 variablesScrollOffset);
                     } else if (variablesCategory == VARIABLES_CATEGORY_NUMBERS) {
                         layoutVariableSymbolCells(variableNumberBounds, SKIN_NUMBER_COUNT,
+                                variablesScrollOffset);
+                    } else if (variablesCategory == VARIABLES_CATEGORY_SYMBOLS) {
+                        layoutVariableSymbolCells(variableSymbolBounds, SKIN_SYMBOL_COUNT,
                                 variablesScrollOffset);
                     }
                     invalidate();
@@ -2839,7 +3039,7 @@ public final class DvdBounceView extends View {
                     startNewMiniGameRound();
                 } else if (miniGameMenuCards[1].contains(touchX, touchY)) {
                     miniGameScreen = MINI_GAME_SCREEN_MEMORY;
-                    startNewMemoryGameRound();
+                    startMemoryLevel(miniGameMemoryBestLevel);
                 } else if (miniGameMenuCards[2].contains(touchX, touchY)) {
                     miniGameScreen = MINI_GAME_SCREEN_STACKING;
                     stackingGame.start(getWidth(), getHeight(),
@@ -2880,7 +3080,7 @@ public final class DvdBounceView extends View {
                 if (miniGameMemoryNewRoundBounds.contains(touchX, touchY)) {
                     startNewMemoryGameRound();
                 } else {
-                    for (int i = 0; i < miniGameMemoryCells.length; i++) {
+                    for (int i = 0; i < miniGameMemoryCardCount(); i++) {
                         if (miniGameMemoryCells[i].contains(touchX, touchY)) {
                             revealMemoryCard(i);
                             break;
@@ -3034,10 +3234,17 @@ public final class DvdBounceView extends View {
                             return true;
                         }
                     }
-                } else {
+                } else if (variablesCategory == VARIABLES_CATEGORY_NUMBERS) {
                     for (int i = 0; i < variableNumberBounds.length; i++) {
                         if (variableNumberBounds[i].contains(touchX, touchY)) {
                             selectSkinFromVariables(SKIN_NUMBER_BASE + i);
+                            return true;
+                        }
+                    }
+                } else {
+                    for (int i = 0; i < variableSymbolBounds.length; i++) {
+                        if (variableSymbolBounds[i].contains(touchX, touchY)) {
+                            selectSkinFromVariables(SKIN_SYMBOL_BASE + i);
                             return true;
                         }
                     }
