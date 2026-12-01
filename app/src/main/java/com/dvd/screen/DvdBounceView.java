@@ -55,9 +55,17 @@ public final class DvdBounceView extends View {
         void onBrickBreakerRequested();
     }
 
+    public interface OnToolRequestedListener {
+        void onToolRequested(int toolId);
+    }
+
     public static final int MODULE_STANDARD = DvdModuleRegistry.STANDARD;
     public static final int MODULE_MISTER_DVD = DvdModuleRegistry.MISTER_DVD;
     public static final int MODULE_DVD_ENGINE = DvdModuleRegistry.DVD_ENGINE;
+    public static final int MODULE_LINUX = DvdModuleRegistry.LINUX;
+
+    public static final int TOOL_FFMPEG = 0;
+    public static final int TOOL_LIBARCHIVE = 1;
 
     public static final int INTERACTIVE_OPTION_MODE = 0;
     public static final int INTERACTIVE_OPTION_GRAVITY_THROW = 1;
@@ -290,21 +298,22 @@ public final class DvdBounceView extends View {
     private final RectF[] variableNumberBounds = createRectArray(SKIN_NUMBER_COUNT);
     private final RectF[] variableSymbolBounds = createRectArray(SKIN_SYMBOL_COUNT);
     private final RectF[] settingsOptionBounds = {
-            new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
+            new RectF(), new RectF(), new RectF(),
+            new RectF(), new RectF(), new RectF()
     };
+    private final RectF[] toolOptionBounds = createRectArray(4);
     private final RectF[] interactiveOptionBounds = {
             new RectF(), new RectF(), new RectF(),
             new RectF(), new RectF(), new RectF()
     };
-    private final RectF[] moduleOptionBounds = {
-            new RectF(), new RectF(), new RectF()
-    };
+    private final RectF[] moduleOptionBounds = createRectArray(DvdModuleRegistry.COUNT);
 
     private Drawable logo;
     private int skin = SKIN_DVD_VIDEO;
     private int selectedModule = MODULE_STANDARD;
     private int logoColor = Color.WHITE;
     private final MisterDvdModule misterModule = new MisterDvdModule();
+    private final LinuxDvdModule linuxDvdModule = new LinuxDvdModule();
 
     private float x;
     private float y;
@@ -357,6 +366,9 @@ public final class DvdBounceView extends View {
     private boolean settingsPanelOpen;
     private boolean modulesPanelOpen;
     private boolean interactivePanelOpen;
+    private boolean toolsPanelOpen;
+    private boolean diagnosticsPanelOpen;
+    private String toolsStatusText = "Ferramentas executadas localmente no Android.";
     private boolean variablesPanelOpen;
     private int variablesCategory = VARIABLES_CATEGORY_ORIGINALS;
     private float variablesScrollOffset;
@@ -405,6 +417,7 @@ public final class DvdBounceView extends View {
     private OnInteractiveOptionChangedListener interactiveOptionChangedListener;
     private OnModuleSelectedListener moduleSelectedListener;
     private OnBrickBreakerRequestedListener brickBreakerRequestedListener;
+    private OnToolRequestedListener toolRequestedListener;
 
     private SoundPool bounceSoundPool;
     private int bounceSoundId;
@@ -500,6 +513,16 @@ public final class DvdBounceView extends View {
         brickBreakerRequestedListener = listener;
     }
 
+    public void setOnToolRequestedListener(OnToolRequestedListener listener) {
+        toolRequestedListener = listener;
+    }
+
+    public void setToolStatus(String status) {
+        toolsStatusText = status == null || status.trim().isEmpty()
+                ? "Ferramentas executadas localmente no Android." : status;
+        invalidate();
+    }
+
     public void setSelectedModule(int moduleId) {
         int normalized = DvdModuleRegistry.normalize(moduleId);
         if (selectedModule == normalized) {
@@ -507,6 +530,7 @@ public final class DvdBounceView extends View {
         }
         selectedModule = normalized;
         misterModule.reset(getResources().getDisplayMetrics().density, velocityX, velocityY);
+        linuxDvdModule.reset();
         if (getWidth() > 0 && getHeight() > 0) {
             updateControlGeometry();
             updateLogoDimensions(getWidth(), (int) (animationAreaHeight - animationAreaTop));
@@ -833,6 +857,7 @@ public final class DvdBounceView extends View {
         layoutSettingsDashboard(settingsOptionBounds, contentTop, contentBottom);
         layoutTwoColumnGrid(interactiveOptionBounds, contentTop, contentBottom, 3);
         layoutSettingsRows(moduleOptionBounds, contentTop, dp(5f), contentBottom);
+        layoutSettingsRows(toolOptionBounds, contentTop, dp(5f), contentBottom);
 
         float closeWidth = dp(82f);
         float closeHeight = dp(24f);
@@ -1274,6 +1299,10 @@ public final class DvdBounceView extends View {
             drawSettingsPanel(canvas);
         } else if (modulesPanelOpen) {
             drawModulesPanel(canvas);
+        } else if (toolsPanelOpen) {
+            drawToolsPanel(canvas);
+        } else if (diagnosticsPanelOpen) {
+            drawDiagnosticsPanel(canvas);
         } else if (interactivePanelOpen) {
             drawInteractiveSettingsPanel(canvas);
         } else if (scorePanelOpen) {
@@ -2440,9 +2469,74 @@ public final class DvdBounceView extends View {
         drawSettingsRow(canvas, 3, "Efeito sonoro",
                 soundEnabled ? "Som ativado" : "Som desativado", "");
         drawSettingsRow(canvas, 4, "Modo interativo", "Física, controles e cores", "›");
+        drawSettingsRow(canvas, 5, "Ferramentas",
+                "FFmpeg, arquivos, diagnóstico e Linux", "›");
 
         drawSettingsToggle(canvas, 3, soundEnabled);
         drawPanelClose(canvas);
+    }
+
+    private void drawToolsPanel(Canvas canvas) {
+        drawPanelBackground(canvas);
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(14f));
+        uiPaint.setColor(Color.WHITE);
+        canvas.drawText("Ferramentas",
+                panelBounds.left + dp(12f), panelBounds.top + dp(28f), uiPaint);
+
+        uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(8f));
+        uiPaint.setColor(Color.rgb(166, 178, 194));
+        canvas.drawText(ellipsizeText(toolsStatusText, uiPaint, panelBounds.width() - dp(24f)),
+                panelBounds.left + dp(12f), panelBounds.top + dp(40f), uiPaint);
+
+        drawOptionRow(canvas, toolOptionBounds[0],
+                "FFmpeg", "Converter áudio e vídeo neste aparelho", "›");
+        drawOptionRow(canvas, toolOptionBounds[1],
+                "libarchive", "Ler e extrair arquivos compactados", "›");
+        drawOptionRow(canvas, toolOptionBounds[2],
+                "Diagnóstico", "Memória, Android e estado da animação", "›");
+        drawOptionRow(canvas, toolOptionBounds[3],
+                "Linux Controller", "Motor independente para a logo DVD",
+                selectedModule == MODULE_LINUX ? "ATIVO" : "ATIVAR");
+        drawPanelClose(canvas, "VOLTAR");
+    }
+
+    private void drawDiagnosticsPanel(Canvas canvas) {
+        drawPanelBackground(canvas);
+        uiPaint.setStyle(Paint.Style.FILL);
+        uiPaint.setTextAlign(Paint.Align.LEFT);
+        uiPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(14f));
+        uiPaint.setColor(Color.WHITE);
+        canvas.drawText("Diagnóstico",
+                panelBounds.left + dp(12f), panelBounds.top + dp(28f), uiPaint);
+
+        Runtime runtime = Runtime.getRuntime();
+        long usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
+        long maxMb = runtime.maxMemory() / (1024L * 1024L);
+        String[] lines = {
+                "Android " + android.os.Build.VERSION.RELEASE
+                        + " • API " + android.os.Build.VERSION.SDK_INT,
+                "Tela: " + getWidth() + " × " + getHeight() + " px",
+                "Memória Java: " + usedMb + " MB usados / " + maxMb + " MB",
+                "Motor ativo: " + DvdModuleRegistry.name(selectedModule),
+                "Ciclos do Linux Controller: " + linuxDvdModule.getCycleCount(),
+                "Colisões do Linux Controller: " + linuxDvdModule.getCollisionCount(),
+                "Pontuação total da logo: " + score
+        };
+        uiPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        uiPaint.setTextSize(dp(10f));
+        uiPaint.setColor(Color.rgb(205, 216, 228));
+        float baseline = panelBounds.top + dp(62f);
+        for (String line : lines) {
+            canvas.drawText(ellipsizeText(line, uiPaint, panelBounds.width() - dp(28f)),
+                    panelBounds.left + dp(14f), baseline, uiPaint);
+            baseline += dp(23f);
+        }
+        drawPanelClose(canvas, "VOLTAR");
     }
 
     private void drawModulesPanel(Canvas canvas) {
@@ -2898,6 +2992,7 @@ public final class DvdBounceView extends View {
             variablesScrollStartOffset = variablesScrollOffset;
 
             if (miniGamePanelOpen || settingsPanelOpen || modulesPanelOpen || interactivePanelOpen
+                    || toolsPanelOpen || diagnosticsPanelOpen
                     || scorePanelOpen || interactiveScorePanelOpen || variablesPanelOpen
                     || miniGameButtonBounds.contains(touchX, touchY)
                     || settingsButtonBounds.contains(touchX, touchY)) {
@@ -3114,9 +3209,48 @@ public final class DvdBounceView extends View {
             } else if (settingsOptionBounds[4].contains(touchX, touchY)) {
                 settingsPanelOpen = false;
                 interactivePanelOpen = true;
+            } else if (settingsOptionBounds[5].contains(touchX, touchY)) {
+                settingsPanelOpen = false;
+                toolsPanelOpen = true;
             }
             invalidate();
             performClick();
+            return true;
+        }
+
+        if (toolsPanelOpen) {
+            if (closeBounds.contains(touchX, touchY)
+                    || !panelBounds.contains(touchX, touchY)) {
+                toolsPanelOpen = false;
+                settingsPanelOpen = true;
+            } else if (toolOptionBounds[0].contains(touchX, touchY)) {
+                if (toolRequestedListener != null) {
+                    toolRequestedListener.onToolRequested(TOOL_FFMPEG);
+                }
+            } else if (toolOptionBounds[1].contains(touchX, touchY)) {
+                if (toolRequestedListener != null) {
+                    toolRequestedListener.onToolRequested(TOOL_LIBARCHIVE);
+                }
+            } else if (toolOptionBounds[2].contains(touchX, touchY)) {
+                toolsPanelOpen = false;
+                diagnosticsPanelOpen = true;
+            } else if (toolOptionBounds[3].contains(touchX, touchY)) {
+                setSelectedModule(MODULE_LINUX);
+                toolsStatusText = "Linux Controller ativo: a logo agora usa o motor Linux.";
+            }
+            invalidate();
+            performClick();
+            return true;
+        }
+
+        if (diagnosticsPanelOpen) {
+            if (closeBounds.contains(touchX, touchY)
+                    || !panelBounds.contains(touchX, touchY)) {
+                diagnosticsPanelOpen = false;
+                toolsPanelOpen = true;
+                invalidate();
+                performClick();
+            }
             return true;
         }
 
@@ -3519,6 +3653,13 @@ public final class DvdBounceView extends View {
             DvdMotionState step = DvdEngineModule.stepBounce(
                     x, y, velocityX, velocityY, maxX, maxY, animationAreaTop,
                     deltaSeconds, 1.0f);
+            applyEngineStep(step, false);
+            return;
+        }
+
+        if (selectedModule == MODULE_LINUX) {
+            DvdMotionState step = linuxDvdModule.step(
+                    x, y, velocityX, velocityY, maxX, maxY, animationAreaTop, deltaSeconds);
             applyEngineStep(step, false);
             return;
         }

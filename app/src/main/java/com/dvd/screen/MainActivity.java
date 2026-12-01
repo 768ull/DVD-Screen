@@ -1,18 +1,40 @@
 package com.dvd.screen;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import com.arthenica.ffmpegkit.FFmpegKit;
+import com.arthenica.ffmpegkit.ReturnCode;
+
+import me.zhanghai.android.libarchive.Archive;
+import me.zhanghai.android.libarchive.ArchiveEntry;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class MainActivity extends Activity {
     private static final long STARTUP_FREEZE_MS = 1600L;
@@ -29,6 +51,15 @@ public final class MainActivity extends Activity {
     private static final String PREF_GRAVITY_THROW_ENABLED = "gravity_throw_enabled";
     private static final String PREF_ACTIVE_MODULE = "active_dvd_module";
 
+    private static final int REQUEST_FFMPEG_INPUT = 41;
+    private static final int REQUEST_FFMPEG_OUTPUT = 42;
+    private static final int REQUEST_ARCHIVE_INPUT = 43;
+    private static final int REQUEST_ARCHIVE_FOLDER = 44;
+    private static final long MAX_MEDIA_INPUT_BYTES = 1024L * 1024L * 1024L;
+    private static final long MAX_ARCHIVE_FILE_BYTES = 512L * 1024L * 1024L;
+    private static final long MAX_ARCHIVE_TOTAL_BYTES = 1024L * 1024L * 1024L;
+    private static final int MAX_ARCHIVE_ENTRIES = 10000;
+
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private DvdBounceView dvdView;
@@ -40,6 +71,11 @@ public final class MainActivity extends Activity {
     private boolean windowFocused;
     private boolean unlockCheckScheduled;
     private Runnable unlockCheck;
+    private Uri pendingArchiveUri;
+    private File pendingFfmpegInput;
+    private File pendingFfmpegOutput;
+    private final java.util.concurrent.ExecutorService toolExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -68,6 +104,7 @@ public final class MainActivity extends Activity {
                 preferences.getBoolean(PREF_BOUNCE_SOUND_ENABLED, true));
         brickBreakerView.setOnExitListener(this::hideBrickBreaker);
         dvdView.setOnBrickBreakerRequestedListener(this::showBrickBreaker);
+        dvdView.setOnToolRequestedListener(this::onToolRequested);
         dvdView.setSkin(preferences.getInt(
                 PREF_LOGO_SKIN, DvdBounceView.SKIN_DVD_VIDEO));
         dvdView.setSelectedModule(
@@ -125,6 +162,316 @@ public final class MainActivity extends Activity {
         applyImmersiveMode();
     }
 
+    private void onToolRequested(int toolId) {
+        if (toolId == DvdBounceView.TOOL_FFMPEG) {
+            dvdView.setToolStatus("Escolha um arquivo de áudio ou vídeo para converter.");
+            Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"video/*", "audio/*"})
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(open, REQUEST_FFMPEG_INPUT);
+        } else if (toolId == DvdBounceView.TOOL_LIBARCHIVE) {
+            dvdView.setToolStatus("Escolha um arquivo compactado para extrair.");
+            Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(open, REQUEST_ARCHIVE_INPUT);
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null) {
+            if (requestCode == REQUEST_FFMPEG_OUTPUT) {
+                cleanupPendingMedia();
+                dvdView.setToolStatus("Salvamento cancelado.");
+            } else if (requestCode == REQUEST_ARCHIVE_FOLDER) {
+                pendingArchiveUri = null;
+                dvdView.setToolStatus("Extração cancelada.");
+            }
+            return;
+        }
+
+        Uri uri = data.getData();
+        if (uri == null) return;
+
+        if (requestCode == REQUEST_FFMPEG_INPUT) {
+            convertSelectedMedia(uri);
+        } else if (requestCode == REQUEST_FFMPEG_OUTPUT) {
+            saveConvertedMedia(uri);
+        } else if (requestCode == REQUEST_ARCHIVE_INPUT) {
+            pendingArchiveUri = uri;
+            dvdView.setToolStatus("Agora escolha a pasta onde os arquivos serão extraídos.");
+            Intent folder = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(folder, REQUEST_ARCHIVE_FOLDER);
+        } else if (requestCode == REQUEST_ARCHIVE_FOLDER && pendingArchiveUri != null) {
+            int flags = data.getFlags()
+                    & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            try {
+                getContentResolver().takePersistableUriPermission(uri, flags);
+            } catch (SecurityException ignored) {
+                // Some document providers grant access only for this activity session.
+            }
+            extractSelectedArchive(pendingArchiveUri, uri);
+            pendingArchiveUri = null;
+        }
+    }
+
+    private void convertSelectedMedia(Uri sourceUri) {
+        dvdView.setToolStatus("Copiando a mídia para o conversor...");
+        toolExecutor.execute(() -> {
+            File input = null;
+            File output = null;
+            try {
+                input = copyUriToCache(sourceUri, "dvd-input");
+                output = File.createTempFile("dvd-convertido-", ".mp4", getCacheDir());
+                pendingFfmpegInput = input;
+                pendingFfmpegOutput = output;
+
+                String command = "-hide_banner -y -i " + shellQuote(input.getAbsolutePath())
+                        + " -map 0:v? -map 0:a? -c:v mpeg4 -q:v 5"
+                        + " -c:a aac -b:a 128k -movflags +faststart "
+                        + shellQuote(output.getAbsolutePath());
+                mainHandler.post(() -> dvdView.setToolStatus("FFmpeg está convertendo o arquivo..."));
+                FFmpegKit.executeAsync(command, session -> {
+                    if (ReturnCode.isSuccess(session.getReturnCode()) && output.length() > 0L) {
+                        mainHandler.post(() -> {
+                            dvdView.setToolStatus("Conversão concluída. Escolha onde salvar o MP4.");
+                            Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                    .addCategory(Intent.CATEGORY_OPENABLE)
+                                    .setType("video/mp4")
+                                    .putExtra(Intent.EXTRA_TITLE, "DVD-Screen-convertido.mp4");
+                            startActivityForResult(save, REQUEST_FFMPEG_OUTPUT);
+                        });
+                    } else {
+                        cleanupPendingMedia();
+                        mainHandler.post(() -> {
+                            dvdView.setToolStatus("FFmpeg não conseguiu converter este arquivo.");
+                            Toast.makeText(this, "Falha na conversão de mídia.", Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
+            } catch (Exception error) {
+                if (input != null) input.delete();
+                if (output != null) output.delete();
+                mainHandler.post(() -> dvdView.setToolStatus(
+                        "Erro no FFmpeg: " + shortError(error)));
+            }
+        });
+    }
+
+    private void saveConvertedMedia(Uri destinationUri) {
+        File output = pendingFfmpegOutput;
+        if (output == null || !output.isFile()) {
+            dvdView.setToolStatus("O arquivo convertido não está disponível.");
+            cleanupPendingMedia();
+            return;
+        }
+        dvdView.setToolStatus("Salvando o vídeo convertido...");
+        toolExecutor.execute(() -> {
+            try (InputStream input = new FileInputStream(output);
+                 OutputStream destination = getContentResolver().openOutputStream(destinationUri, "w")) {
+                if (destination == null) throw new IOException("Não foi possível abrir o destino.");
+                copyStream(input, destination, Long.MAX_VALUE);
+                mainHandler.post(() -> {
+                    dvdView.setToolStatus("Arquivo MP4 salvo com sucesso.");
+                    Toast.makeText(this, "Conversão salva.", Toast.LENGTH_SHORT).show();
+                });
+            } catch (Exception error) {
+                mainHandler.post(() -> dvdView.setToolStatus(
+                        "Falha ao salvar o MP4: " + shortError(error)));
+            } finally {
+                cleanupPendingMedia();
+            }
+        });
+    }
+
+    private File copyUriToCache(Uri uri, String prefix) throws IOException {
+        File destination = new File(getCacheDir(), prefix + "-" + System.currentTimeMillis() + ".bin");
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             OutputStream output = new FileOutputStream(destination)) {
+            if (input == null) throw new IOException("Não foi possível ler o arquivo escolhido.");
+            copyStream(input, output, MAX_MEDIA_INPUT_BYTES);
+        } catch (Exception error) {
+            destination.delete();
+            if (error instanceof IOException) throw (IOException) error;
+            throw new IOException(error);
+        }
+        return destination;
+    }
+
+    private static void copyStream(InputStream input, OutputStream output, long maximumBytes)
+            throws IOException {
+        byte[] buffer = new byte[64 * 1024];
+        long total = 0L;
+        int read;
+        while ((read = input.read(buffer)) != -1) {
+            total += read;
+            if (total > maximumBytes) {
+                throw new IOException("O arquivo ultrapassa o limite de processamento.");
+            }
+            output.write(buffer, 0, read);
+        }
+        output.flush();
+    }
+
+    private static String shellQuote(String value) {
+        return "'" + value.replace("'", "'\\''") + "'";
+    }
+
+    private void cleanupPendingMedia() {
+        File input = pendingFfmpegInput;
+        File output = pendingFfmpegOutput;
+        pendingFfmpegInput = null;
+        pendingFfmpegOutput = null;
+        if (input != null) input.delete();
+        if (output != null) output.delete();
+    }
+
+    private void extractSelectedArchive(Uri archiveUri, Uri treeUri) {
+        dvdView.setToolStatus("libarchive está lendo o arquivo...");
+        toolExecutor.execute(() -> {
+            int extracted = 0;
+            long extractedBytes = 0L;
+            long archiveHandle = 0L;
+            try (ParcelFileDescriptor input = getContentResolver().openFileDescriptor(archiveUri, "r")) {
+                if (input == null) throw new IOException("Não foi possível abrir o arquivo compactado.");
+                String treeId = DocumentsContract.getTreeDocumentId(treeUri);
+                Uri treeRoot = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeId);
+                Uri outputRoot = DocumentsContract.createDocument(getContentResolver(), treeRoot,
+                        DocumentsContract.Document.MIME_TYPE_DIR,
+                        "DVD-Screen_" + System.currentTimeMillis());
+                if (outputRoot == null) throw new IOException("Não foi possível criar a pasta de extração.");
+
+                archiveHandle = Archive.readNew();
+                Archive.setCharset(archiveHandle, "UTF-8".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                Archive.readSupportFilterAll(archiveHandle);
+                Archive.readSupportFormatAll(archiveHandle);
+                Archive.readOpenFd(archiveHandle, input.getFd(), 8192);
+
+                Map<String, Uri> directories = new HashMap<>();
+                long entry = Archive.readNextHeader(archiveHandle);
+                while (entry != 0L) {
+                    if (extracted >= MAX_ARCHIVE_ENTRIES) {
+                        throw new IOException("O arquivo contém mais de 10.000 itens.");
+                    }
+                    String entryName = ArchiveEntry.pathnameUtf8(entry);
+                    java.util.List<String> segments = safeArchiveSegments(entryName);
+                    int fileType = ArchiveEntry.filetype(entry);
+                    boolean directory = (fileType & ArchiveEntry.AE_IFMT) == ArchiveEntry.AE_IFDIR
+                            || (entryName != null && entryName.endsWith("/"));
+
+                    if (segments == null || segments.isEmpty()) {
+                        Archive.readDataSkip(archiveHandle);
+                    } else {
+                        Uri parent = ensureArchiveParent(outputRoot, directories, segments,
+                                directory ? segments.size() : segments.size() - 1);
+                        if (directory) {
+                            String key = joinSegments(segments, segments.size());
+                            if (!directories.containsKey(key)) {
+                                Uri dir = DocumentsContract.createDocument(getContentResolver(), parent,
+                                        DocumentsContract.Document.MIME_TYPE_DIR,
+                                        segments.get(segments.size() - 1));
+                                if (dir != null) directories.put(key, dir);
+                            }
+                            Archive.readDataSkip(archiveHandle);
+                        } else if ((fileType & ArchiveEntry.AE_IFMT) == ArchiveEntry.AE_IFREG) {
+                            long size = ArchiveEntry.size(entry);
+                            if (size < 0L || size > MAX_ARCHIVE_FILE_BYTES
+                                    || extractedBytes + size > MAX_ARCHIVE_TOTAL_BYTES) {
+                                throw new IOException("Limite de segurança de tamanho de extração atingido.");
+                            }
+                            String fileName = segments.get(segments.size() - 1);
+                            Uri destination = DocumentsContract.createDocument(getContentResolver(),
+                                    parent, "application/octet-stream", fileName);
+                            if (destination == null) {
+                                Archive.readDataSkip(archiveHandle);
+                            } else {
+                                try (ParcelFileDescriptor output =
+                                             getContentResolver().openFileDescriptor(destination, "w")) {
+                                    if (output == null) throw new IOException("Falha ao criar " + fileName);
+                                    Archive.readDataIntoFd(archiveHandle, output.getFd());
+                                }
+                                extracted++;
+                                extractedBytes += size;
+                            }
+                        } else {
+                            // Links simbólicos, dispositivos e outros tipos especiais são ignorados.
+                            Archive.readDataSkip(archiveHandle);
+                        }
+                    }
+                    entry = Archive.readNextHeader(archiveHandle);
+                }
+                final int count = extracted;
+                mainHandler.post(() -> {
+                    dvdView.setToolStatus(count + " arquivo(s) extraído(s) para a pasta DVD-Screen.");
+                    Toast.makeText(this, count + " arquivo(s) extraído(s).", Toast.LENGTH_LONG).show();
+                });
+            } catch (Throwable error) {
+                mainHandler.post(() -> dvdView.setToolStatus(
+                        "Falha no libarchive: " + shortError(error)));
+            } finally {
+                if (archiveHandle != 0L) {
+                    try { Archive.free(archiveHandle); } catch (Throwable ignored) { }
+                }
+            }
+        });
+    }
+
+    private Uri ensureArchiveParent(Uri root, Map<String, Uri> directories,
+                                    java.util.List<String> segments, int count) throws IOException {
+        Uri parent = root;
+        for (int i = 0; i < count; i++) {
+            String key = joinSegments(segments, i + 1);
+            Uri directory = directories.get(key);
+            if (directory == null) {
+                directory = DocumentsContract.createDocument(getContentResolver(), parent,
+                        DocumentsContract.Document.MIME_TYPE_DIR, segments.get(i));
+                if (directory == null) throw new IOException("Não foi possível criar uma subpasta.");
+                directories.put(key, directory);
+            }
+            parent = directory;
+        }
+        return parent;
+    }
+
+    private static java.util.List<String> safeArchiveSegments(String path) {
+        if (path == null || path.isEmpty()) return null;
+        String normalized = path.replace('\\', '/');
+        if (normalized.startsWith("/") || normalized.indexOf('\0') >= 0) return null;
+        java.util.ArrayList<String> result = new java.util.ArrayList<>();
+        for (String segment : normalized.split("/")) {
+            if (segment.isEmpty() || ".".equals(segment)) continue;
+            if ("..".equals(segment)) return null;
+            String safe = segment.replaceAll("[<>:\\"|?*]", "_");
+            if (safe.isEmpty()) return null;
+            result.add(safe);
+        }
+        return result;
+    }
+
+    private static String joinSegments(java.util.List<String> segments, int count) {
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            if (result.length() > 0) result.append('/');
+            result.append(segments.get(i));
+        }
+        return result.toString();
+    }
+
+    private static String shortError(Throwable error) {
+        String message = error.getMessage();
+        if (message == null || message.trim().isEmpty()) message = error.getClass().getSimpleName();
+        return message.length() > 72 ? message.substring(0, 69) + "..." : message;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -135,6 +482,13 @@ public final class MainActivity extends Activity {
             dvdView.lockAnimation();
         }
         scheduleUnlockWhenFullyEntered();
+    }
+
+    @Override
+    protected void onDestroy() {
+        cleanupPendingMedia();
+        toolExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     @Override
