@@ -12,8 +12,7 @@ import android.graphics.Typeface;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import android.os.Handler;
-import android.os.Looper;
+import android.os.SystemClock;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -71,14 +70,33 @@ public final class NativeArcadeView extends View {
     };
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
+    private float renderAlpha = 1f;
+    private float previousBallX = 5f;
+    private float previousBallY = 15f;
+    private float previousBlockerX = 5f;
     private final Runnable frameTask = new Runnable() {
         @Override public void run() {
             if (!active) return;
-            long now = System.currentTimeMillis();
-            if (running && !paused && !gameOver && now - lastTick >= tickDelay()) {
-                updateGame();
+            final long now = SystemClock.uptimeMillis();
+            if (running && !paused && !gameOver) {
+                final long delay = tickDelay();
+                final long elapsed = Math.max(0L, now - lastTick);
+                if (elapsed >= delay) {
+                    int steps = (int) Math.min(3L, Math.max(1L, elapsed / delay));
+                    for (int i = 0; i < steps && running && !gameOver; i++) {
+                        snapshotRenderState();
+                        updateGame();
+                        lastTick += delay;
+                    }
+                    // Never spend several frames catching up after the app was
+                    // backgrounded or the device was heavily loaded.
+                    if (now - lastTick > delay * 2L) lastTick = now;
+                }
+                renderAlpha = Math.max(0f, Math.min(1f,
+                        (now - lastTick) / (float) Math.max(1L, tickDelay())));
+            } else {
+                renderAlpha = 1f;
                 lastTick = now;
             }
             if (heldControl >= 0 && heldControl != ACTION
@@ -87,7 +105,7 @@ public final class NativeArcadeView extends View {
                 lastHeld = now;
             }
             invalidate();
-            handler.postDelayed(this, 33L);
+            NativeArcadeView.this.postOnAnimation(this);
         }
     };
 
@@ -160,10 +178,14 @@ public final class NativeArcadeView extends View {
         int type;
         int value;
         boolean alive = true;
+        float previousX;
+        float previousY;
 
         Sprite(float x, float y, float vx, float vy, int type) {
             this.x = x;
             this.y = y;
+            this.previousX = x;
+            this.previousY = y;
             this.vx = vx;
             this.vy = vy;
             this.type = type;
@@ -186,10 +208,11 @@ public final class NativeArcadeView extends View {
         if (active == enabled) return;
         active = enabled;
         if (enabled) {
-            lastTick = System.currentTimeMillis();
-            handler.post(frameTask);
+            lastTick = SystemClock.uptimeMillis();
+            renderAlpha = 1f;
+            postOnAnimation(frameTask);
         } else {
-            handler.removeCallbacks(frameTask);
+            removeCallbacks(frameTask);
             heldControl = -1;
         }
     }
@@ -206,6 +229,35 @@ public final class NativeArcadeView extends View {
 
     private long tickDelay() {
         return Math.max(48L, 190L - speed * 15L);
+    }
+
+    private void snapshotRenderState() {
+        previousBallX = ballX;
+        previousBallY = ballY;
+        previousBlockerX = blockerX;
+        for (int i = 0; i < sprites.size(); i++) {
+            Sprite sprite = sprites.get(i);
+            sprite.previousX = sprite.x;
+            sprite.previousY = sprite.y;
+        }
+    }
+
+    private void switchGame(int direction) {
+        selectedGame = (selectedGame + direction + GAME_NAMES.length) % GAME_NAMES.length;
+        running = false;
+        paused = false;
+        gameOver = false;
+        heldControl = -1;
+        score = 0;
+        lives = 3;
+        level = 1;
+        speed = 1;
+        activeShape = null;
+        bestScore = preferences.getInt("best_" + selectedGame, 0);
+        lastTick = SystemClock.uptimeMillis();
+        renderAlpha = 1f;
+        resetPreview();
+        invalidate();
     }
 
     private void resetPreview() {
@@ -287,7 +339,7 @@ public final class NativeArcadeView extends View {
             for (int i = 0; i < 3; i++) matchingTargets[i] = random.nextInt(3);
         }
         if (selectedGame == 13) newTetromino();
-        lastTick = System.currentTimeMillis();
+        lastTick = SystemClock.uptimeMillis();
         invalidate();
     }
 
@@ -945,8 +997,10 @@ public final class NativeArcadeView extends View {
         fieldTop = header + Math.max(0f, (usableH - fieldHeight) / 2f);
 
         float pad = 8f * density;
-        float buttonW = Math.max(28f * density, 38f * density);
-        float buttonH = 34f * density;
+        // Larger header hit targets make the previous/next selectors reliable
+        // on touch screens without changing the central title area.
+        float buttonW = Math.max(34f * density, 46f * density);
+        float buttonH = 40f * density;
         prevButton.set(pad, pad, pad + buttonW, pad + buttonH);
         nextButton.set(pad + buttonW + 5f * density, pad,
                 pad + buttonW * 2 + 5f * density, pad + buttonH);
@@ -1069,8 +1123,12 @@ public final class NativeArcadeView extends View {
     private void drawGameObjects(Canvas canvas) {
         for (Sprite sprite : sprites) {
             if (!sprite.alive) continue;
-            float cx = fieldLeft + (sprite.x + 0.5f) * cellSize;
-            float cy = fieldTop + (sprite.y + 0.5f) * cellSize;
+            float smoothX = sprite.previousX
+                    + (sprite.x - sprite.previousX) * renderAlpha;
+            float smoothY = sprite.previousY
+                    + (sprite.y - sprite.previousY) * renderAlpha;
+            float cx = fieldLeft + (smoothX + 0.5f) * cellSize;
+            float cy = fieldTop + (smoothY + 0.5f) * cellSize;
             float r = cellSize * 0.36f;
             if (sprite.type == 1) {
                 paint.setColor(selectedGame == 4 || selectedGame == 5 || selectedGame == 11
@@ -1105,13 +1163,19 @@ public final class NativeArcadeView extends View {
                 drawPaddle(canvas, tx, fieldTop + 2f * cellSize, true);
             }
             paint.setColor(Color.WHITE);
-            canvas.drawCircle(fieldLeft + ballX * cellSize,
-                    fieldTop + ballY * cellSize, cellSize * 0.30f, paint);
+            float smoothBallX = previousBallX
+                    + (ballX - previousBallX) * renderAlpha;
+            float smoothBallY = previousBallY
+                    + (ballY - previousBallY) * renderAlpha;
+            canvas.drawCircle(fieldLeft + smoothBallX * cellSize,
+                    fieldTop + smoothBallY * cellSize, cellSize * 0.30f, paint);
             if (selectedGame == 3) {
+                float smoothBlockerX = previousBlockerX
+                        + (blockerX - previousBlockerX) * renderAlpha;
                 paint.setColor(Color.rgb(255, 80, 99));
-                canvas.drawRoundRect(fieldLeft + (blockerX - 1.1f) * cellSize,
+                canvas.drawRoundRect(fieldLeft + (smoothBlockerX - 1.1f) * cellSize,
                         fieldTop + 9.6f * cellSize,
-                        fieldLeft + (blockerX + 1.1f) * cellSize,
+                        fieldLeft + (smoothBlockerX + 1.1f) * cellSize,
                         fieldTop + 10.3f * cellSize, cellSize * 0.2f,
                         cellSize * 0.2f, paint);
             }
@@ -1269,19 +1333,11 @@ public final class NativeArcadeView extends View {
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
             requestFocus();
             if (prevButton.contains(x, y)) {
-                if (!running) {
-                    selectedGame = (selectedGame + GAME_NAMES.length - 1) % GAME_NAMES.length;
-                    bestScore = preferences.getInt("best_" + selectedGame, 0);
-                    resetPreview();
-                }
+                switchGame(-1);
                 return true;
             }
             if (nextButton.contains(x, y)) {
-                if (!running) {
-                    selectedGame = (selectedGame + 1) % GAME_NAMES.length;
-                    bestScore = preferences.getInt("best_" + selectedGame, 0);
-                    resetPreview();
-                }
+                switchGame(1);
                 return true;
             }
             if (exitButton.contains(x, y)) {
