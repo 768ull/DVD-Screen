@@ -401,7 +401,7 @@ class LocalAiActivity : Activity() {
                     ?: throw IllegalStateException("A conversa local não está carregada.")
                 activeConversation.sendMessageAsync(prompt, object : MessageCallback {
                     override fun onMessage(message: Message) {
-                        val part = message.text
+                        val part = message.toString()
                         if (part.isNotEmpty()) {
                             mainHandler.post {
                                 response.append(part)
