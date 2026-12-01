@@ -1151,7 +1151,7 @@ public final class DvdBounceView extends View {
         if (selectedModule == MODULE_MISTER_DVD) {
             int misterColor = autoColorsEnabled
                     ? misterModule.currentColor(System.nanoTime() / 1_000_000L)
-                    : Color.WHITE;
+                    : logoColor;
             misterModule.drawLogo(canvas, renderX, renderY, logoWidth, logoHeight,
                     misterColor);
             return;
@@ -1266,7 +1266,7 @@ public final class DvdBounceView extends View {
     private void drawMediaEmoji(Canvas canvas) {
         ensureMediaEmojiBitmap();
 
-        if (autoColorsEnabled && logoColor != Color.WHITE) {
+        if (logoColor != Color.WHITE) {
             float[] hsv = new float[3];
             Color.colorToHSV(logoColor, hsv);
             if (Float.isNaN(mediaEmojiFilterHue)
@@ -2707,7 +2707,7 @@ public final class DvdBounceView extends View {
             if (isInsideLogo(touchX, touchY)) {
                 // A down event is only a pending press. It must not move or
                 // launch the logo until the finger crosses Android's touch slop.
-                touchColorCandidate = autoColorsEnabled && touchColorEnabled;
+                touchColorCandidate = touchColorEnabled;
                 if (interactiveModeEnabled) {
                     pendingLogoPress = true;
                     velocityTracker = VelocityTracker.obtain();
@@ -2806,9 +2806,8 @@ public final class DvdBounceView extends View {
             pendingLogoPress = false;
             recycleVelocityTracker();
         }
-        if (touchColorCandidate && !touchMoved && movement <= touchSlop
-                && autoColorsEnabled) {
-            changeLogoColor();
+        if (touchColorCandidate && !touchMoved && movement <= touchSlop) {
+            changeLogoColorFromTouch();
             touchColorCandidate = false;
             performClick();
             return true;
@@ -3065,8 +3064,11 @@ public final class DvdBounceView extends View {
     }
 
     private boolean isInsideLogo(float touchX, float touchY) {
-        return touchX >= x && touchX <= x + logoWidth
-                && touchY >= y && touchY <= y + logoHeight;
+        float hitSlop = dp(2f);
+        return touchX >= renderX - hitSlop
+                && touchX <= renderX + logoWidth + hitSlop
+                && touchY >= renderY - hitSlop
+                && touchY <= renderY + logoHeight + hitSlop;
     }
 
     private void beginLogoDragFromPendingPress() {
@@ -3472,24 +3474,15 @@ public final class DvdBounceView extends View {
         applyPendingLogoColorChange();
     }
 
-    private void applyPendingLogoColorChange() {
-        if (!pendingLogoColorChange || !autoColorsEnabled) {
-            return;
-        }
-
-        // A shared cooldown covers taps and every collision path:
-        // standard bounce, gravity throws and floating mode. Physics,
-        // collision counts, sound and scoring keep their normal frequency.
-        long now = System.nanoTime() / 1_000_000L;
-        if (lastColorChangeUptimeMs != 0L
-                && now - lastColorChangeUptimeMs < MIN_COLOR_CHANGE_INTERVAL_MS) {
-            return;
-        }
-
-        // Consume only when the cooldown permits a visible change.
+    private void changeLogoColorFromTouch() {
+        // A deliberate tap is an explicit color command, so it is immediate and
+        // does not depend on the automatic-collision color setting or cooldown.
         pendingLogoColorChange = false;
-        lastColorChangeUptimeMs = now;
+        lastColorChangeUptimeMs = System.nanoTime() / 1_000_000L;
+        applyLogoColor(nextDistinctLogoColor());
+    }
 
+    private int nextDistinctLogoColor() {
         int generatedColor = cieColorGenerator == null
                 ? Color.HSVToColor(new float[] {random.nextFloat() * 360f, 0.96f, 1f})
                 : cieColorGenerator.nextColor();
@@ -3505,9 +3498,14 @@ public final class DvdBounceView extends View {
             Color.colorToHSV(generatedColor, hsv);
             hue = hsv[0];
         }
+        return generatedColor;
+    }
 
-        lastLogoHue = hue;
-        logoColor = generatedColor;
+    private void applyLogoColor(int color) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        lastLogoHue = hsv[0];
+        logoColor = color;
         if (selectedModule == MODULE_MISTER_DVD) {
             misterModule.setManualColor(logoColor);
         }
@@ -3515,7 +3513,27 @@ public final class DvdBounceView extends View {
             logo.setTint(logoColor);
         }
         logoTextPaint.setColor(logoColor);
+        // Invalidate the cached emoji tint so every skin picks up the new color.
+        mediaEmojiFilterHue = Float.NaN;
         invalidate();
+    }
+
+    private void applyPendingLogoColorChange() {
+        if (!pendingLogoColorChange || !autoColorsEnabled) {
+            return;
+        }
+
+        // Automatic collision colors keep their rate limit. A direct touch tap
+        // bypasses it, since the user expects an immediate visual response.
+        long now = System.nanoTime() / 1_000_000L;
+        if (lastColorChangeUptimeMs != 0L
+                && now - lastColorChangeUptimeMs < MIN_COLOR_CHANGE_INTERVAL_MS) {
+            return;
+        }
+
+        pendingLogoColorChange = false;
+        lastColorChangeUptimeMs = now;
+        applyLogoColor(nextDistinctLogoColor());
     }
 
     private static float hueDistance(float first, float second) {
